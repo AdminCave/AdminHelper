@@ -200,6 +200,22 @@ def _schedule(db: Session, check: MonitorCheck) -> None:
         remove_check(check.id)
 
 
+def _start(db: Session, check: MonitorCheck, actor: Actor) -> None:
+    """Switches the check on. The switch ends the check's own skip only: one with a duration
+    or a wider one that holds the check now (R-1903) is a 409 that names it."""
+    if check.skipped_by is not None:
+        detail = "An exception keeps the check from running"
+        skip = db.get(MonitorException, check.skipped_by)
+        if skip is not None:
+            on = {"check": "this check", "server": "its server"}.get(
+                skip.scope_kind, f"{skip.scope_kind.replace('_', ' ')} {skip.scope_value}"
+            )
+            detail = f"An exception on {on} keeps the check from running"
+            detail += f": {skip.reason}" if skip.reason else ""
+        raise HTTPException(status.HTTP_409_CONFLICT, detail)
+    start_check(db, check, actor)
+
+
 def _same_config(a, b) -> bool:
     """== on parsed JSON, except that a bool never equals a number: 0 == False would
     let a 0 sent for a stored false count as unchanged and skip the strict boundary.
@@ -658,7 +674,7 @@ def update_check(
     # An explicit null leaves the switch as it is, like a key left out.
     if "enabled" in sent and data.enabled is not None and data.enabled != check_runs(db, check):
         if data.enabled:
-            start_check(db, check, actor)
+            _start(db, check, actor)
         else:
             clear = stop_check(db, check, actor)
 
@@ -810,7 +826,7 @@ def toggle_check(
     if check_runs(db, check):
         clear = stop_check(db, check, actor)
     else:
-        start_check(db, check, actor)
+        _start(db, check, actor)
     # What this toggle did, read under the row lock: after the commit a later one may be in.
     db.flush()
     running = check_runs(db, check)

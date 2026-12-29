@@ -61,8 +61,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_s
 Doku: → T9
 Abhängt von: T1
 
-### T3 — „Nicht prüfen“ mit Dauer und auf Check-Typ, Server, Tag: `settle` und System-Job (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/exception_sync.py, apps/monitoring/app/scheduler.py, apps/monitoring/app/main.py, apps/monitoring/app/schemas.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/check_switch.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_scheduler.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/openapi.snapshot.json
+### T3 — „Nicht prüfen“ mit Dauer und auf Check-Typ, Server, Tag: `settle` und System-Job (R-1903)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_sync.py, apps/monitoring/app/scheduler.py, apps/monitoring/app/main.py, apps/monitoring/app/schemas.py, apps/monitoring/app/models.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_scheduler.py, apps/monitoring/tests/test_template_overrides.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 2 test-skips (-- tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_checks_crud.py tests/test_scheduler.py tests/test_tag_sync.py tests/test_template_overrides.py tests/test_bell_catch_up.py tests/test_bell_removed_checks.py tests/test_health.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py) @eb4fe2240 2026-12-29T10:53:54+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T3.verdict.json)
 Änderung:
 - `exception_sync.settle` nach der Spec: Beginn (Marke, quittiert, Job raus), Ende (Marke leer, `unknown`, Zähler
   bleiben, Job mit letztem Lauf rein, `agent_ping` nach voller Periode), je Check eine Transaktion. Aufruf: Job
@@ -76,7 +78,7 @@ Komponente: monitoring · Dateien: apps/monitoring/app/exception_sync.py, apps/m
   Server; Entwarnung genau einmal; eigener Skip und Fenster zugleich; ein Check wirft, die übrigen folgen; Push gegen
   `settle` in zwei Threads auf der Test-DB.
 - Mehr als acht Dateien, weil Matrix, Schalter und Scheduler dieselbe Marke im selben Stand brauchen.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_checks_crud.py tests/test_scheduler.py tests/test_tag_sync.py tests/test_bell_catch_up.py tests/test_bell_removed_checks.py tests/test_health.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_checks_crud.py tests/test_scheduler.py tests/test_tag_sync.py tests/test_template_overrides.py tests/test_bell_catch_up.py tests/test_bell_removed_checks.py tests/test_health.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
 Doku: → T9
 Abhängt von: T2
 
@@ -171,3 +173,8 @@ Abhängt von: T8
   Abgleich, liefe er bis zum Neustart nicht.
 - 2026-12-29 (T2): Der Push-Pfad prüft einmal je Bericht statt je Check unter der Sperre (zwei Abfragen statt rund
   vierzig). Die Lücke danach ist Millisekunden groß, und was sie durchlässt, hält `_claim_transition` auf.
+- 2026-12-29 (T3): Der Nachhol-Job schließt den Alarm eines angehaltenen Checks auch dann, wenn er zugleich stumm ist,
+  wie es der Schalter tut; sonst bliebe er in der Glocke, solange die Stummschaltung gilt. Ein `PUT` hält für „nicht
+  prüfen“ fest, worauf es wirkt (Check, Check-Typ, Server, Tag), wie bisher für Check und Cluster.
+- 2026-12-29 (T3, Fund beider Prüfer): Ein Template-Sync, der den Check noch als angehalten las, nimmt den Job nach dem
+  Fensterende wieder weg. Der Job `system:exceptions` gibt deshalb jedem laufenden Check ohne Job einen zurück.

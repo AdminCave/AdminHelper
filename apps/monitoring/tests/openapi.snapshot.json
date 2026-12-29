@@ -6167,7 +6167,7 @@
         "summary": "End Exception"
       },
       "put": {
-        "description": "Full update of an exception (same payload as create); an ended one is 409. Its\neffect stays, and a skip or no_rating keeps its check or cluster (422).",
+        "description": "Full update of an exception (same payload as create); an ended one is 409. Its\neffect stays, and a skip or no_rating keeps its check, check type, server, tag or\ncluster (422).",
         "operationId": "update_exception_exceptions__exception_id__put",
         "parameters": [
           {

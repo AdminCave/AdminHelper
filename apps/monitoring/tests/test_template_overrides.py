@@ -566,6 +566,7 @@ def start(client, monkeypatch):
         "tag_sync",
         "agent_alert_bundle",
         "bell_catch_up",
+        "exception_sync",
     ):
         monkeypatch.setattr(scheduler_mod, f"schedule_{job}", lambda job=job: jobs.append(job))
     monkeypatch.setattr(
@@ -610,7 +611,20 @@ def test_start_registers_the_system_jobs(start):
         "tag_sync",
         "agent_alert_bundle",
         "bell_catch_up",
+        "exception_sync",
     ]
+
+
+def test_a_start_settles_the_exceptions_before_it_schedules_the_checks(start, monkeypatch):
+    # A window that began or ended while the service was down (R-1903): its checks would
+    # else be scheduled, and run, for a minute, or miss the turn they are overdue for.
+    order = []
+    monkeypatch.setattr(
+        "app.exception_sync.sync_exceptions", lambda **kw: order.append(("settled", kw))
+    )
+    monkeypatch.setattr("app.scheduler.load_all_checks", lambda: order.append("scheduled"))
+    start()
+    assert order == [("settled", {"starting": True}), "scheduled"]
 
 
 def test_start_hands_the_last_check_run_to_the_liveness_hydration(client, start):

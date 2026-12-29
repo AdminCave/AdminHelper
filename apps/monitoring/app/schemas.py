@@ -389,16 +389,17 @@ class MaintenanceInput(RequestModel):
 EXCEPTION_SCOPES = ("check", "check_type", "server", "all", "object", "rule", "tag", "cluster")
 EXCEPTION_EFFECTS = ("no_notify", "skip", "no_rating")
 EXCEPTION_DURATIONS = ("permanent", "once", "weekly")
-# The scopes each effect takes (docs/features/arch-monitoring-neu-p2b.md, matrix; the rest
-# follows with R-1903): a skip keeps a check from running, a no_rating keeps objects or a
-# rule of a check, or a guest of a cluster, from being rated, a no_notify mutes what its
-# scope takes in.
+# The scopes each effect takes (docs/features/arch-monitoring-neu-p2b-matrix.md, matrix): a
+# skip keeps the checks its scope takes in from running, a no_rating keeps objects or a rule
+# of a check, or a guest of a cluster, from being rated, a no_notify mutes what its scope
+# takes in.
 EFFECT_SCOPES = {
-    "skip": ("check",),
+    "skip": ("check", "check_type", "server", "tag"),
     "no_rating": ("object", "rule", "cluster"),
     "no_notify": ("check", "check_type", "server", "tag", "all"),
 }
-# The effects that keep what their scope names on a full update: the check, or the cluster.
+# The effects that keep what their scope names on a full update: the check, the check type,
+# the server, the tag or the cluster.
 CHECK_BOUND_EFFECTS = ("skip", "no_rating")
 # The scopes a condition may hang on: those with a server of their own, whose objects the
 # condition reads (ADR 0004 §15). A check type, a tag, a cluster and all have none.
@@ -533,10 +534,8 @@ class ExceptionInput(RequestModel):
         if self.scope_kind not in scopes:
             # The engine knows no other pair: it would be a row that does nothing.
             raise ValueError(f"effect {self.effect} only with scope {', '.join(scopes)}")
-        if self.effect == "skip" and (
-            self.duration_kind != "permanent" or self.condition is not None
-        ):
-            raise ValueError("effect skip only permanent and without a condition")
+        if self.effect == "skip" and self.condition is not None:
+            raise ValueError("effect skip only without a condition")
         if self.bound_value is not None and self.bound_metric is None:
             raise ValueError("bound_value only with bound_metric")
         if self.bound_metric is not None and (

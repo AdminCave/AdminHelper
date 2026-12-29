@@ -55,6 +55,17 @@ def closed_message(check: MonitorCheck, what: str) -> dict:
     }
 
 
+def excepted_message(check: MonitorCheck) -> dict:
+    """The bell's all-clear of an alarm an exception closed (R-1903): what it reported is
+    out of the monitoring, not OK again."""
+    name = alerter.subject_safe(check.name)
+    return {
+        "subject": f"[AdminHelper Monitor] {name}: closed by an exception",
+        "text": f"Check: {check.name} ({check.check_type})\n"
+        "An exception took its problem out of the monitoring; the alarm is closed.",
+    }
+
+
 class AllClear(NamedTuple):
     """What the all-clear of a deleted check needs once its row is gone."""
 
@@ -130,7 +141,7 @@ def _candidates(db: Session) -> list[str]:
 def _catch_up_one(db: Session, check_id: str) -> bool | None:
     """Send what the bell lags behind of one check: whether the hub took it, None
     when nothing was sent (another session holds the row, nothing lags, the check
-    is muted)."""
+    runs and is muted)."""
     state = (
         db.query(MonitorState)
         .filter(MonitorState.check_id == check_id)
@@ -144,13 +155,16 @@ def _catch_up_one(db: Session, check_id: str) -> bool | None:
     running = check_runs(db, check)
     target = lag_target(check, state, running)
     now = utcnow_naive()
-    if target is None or alerter.muted_reason(db, check, now) is not None:
+    # A check that does not run is cleared muted or not, as its switch clears it.
+    if target is None or (running and alerter.muted_reason(db, check, now) is not None):
         db.rollback()
         return None
 
     old = alerter.alert_status(alerter.reported_status(state.hub_status))
     severity = alerter.bell_severity(state.hub_status, old, target, check.severity)
-    if not running:
+    if not running and check.enabled and check.skipped_by is not None:
+        msg = excepted_message(check)
+    elif not running:
         msg = closed_message(check, "disabled")
     else:
         msg = alerter.build_message(db, check, old, target)

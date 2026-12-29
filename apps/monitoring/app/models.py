@@ -674,13 +674,13 @@ class MonitorException(Base):
     all: every check; object (R-1637): the objects of check_id whose kind is object_kind
     and whose name matches object_pattern (fnmatch, case-sensitive); cluster (R-1535): the
     same of the guest backups of every check whose report names that cluster, on whichever
-    node the guest runs. effect no_notify; skip (scope check, permanent): the check does not
-    run; no_rating (scope object, rule or cluster): it is collected, not rated. duration_kind permanent, or once
-    and weekly with the fields and rules of MonitorMaintenance. An ended row (ended_at
-    set) no longer applies and is kept for EXCEPTION_ENDED_RETENTION_DAYS. origin: api,
-    maintenance (the /maintenance facade) or migration (taken over from
-    monitor_maintenance). The API checks which columns belong to which scope; the
-    database does not.
+    node the guest runs. effect no_notify: it is not reported; skip: it does not run;
+    no_rating: it is collected, not rated (schemas.EFFECT_SCOPES: which scopes each takes).
+    duration_kind permanent, or once and weekly with the fields and rules of
+    MonitorMaintenance. An ended row (ended_at set) no longer applies and is kept for
+    EXCEPTION_ENDED_RETENTION_DAYS. origin: api, maintenance (the /maintenance facade) or
+    migration (taken over from monitor_maintenance). The API checks which columns belong to
+    which scope; the database does not.
 
     P2b (R-1885, R-1826): scope_kind rule takes one rule (rule_key) of the probe check
     check_id out of its rating; tag (and check_type with tag set) takes in the servers
