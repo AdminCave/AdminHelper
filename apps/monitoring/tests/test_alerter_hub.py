@@ -647,7 +647,11 @@ class TestBellThroughProcessAlert:
     @staticmethod
     def _transition(state, check, status):
         old, state.status = state.status, status
-        process_alert(_CapturingDb([make_rule()], state=state), check, old, status)
+        # The stub DB has no log rows, so no rule is ever in its cooldown here; a relapse
+        # held by the cooldown runs on real rows in test_alerter_cooldown.py.
+        process_alert(
+            _CapturingDb([make_rule(cooldown_minutes=0)], state=state), check, old, status
+        )
 
     def test_every_problem_goes_to_the_hub(self, monkeypatch):
         clock, state, sent, posted = self._setup(monkeypatch)

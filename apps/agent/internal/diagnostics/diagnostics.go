@@ -30,6 +30,12 @@ var (
 	reAPIKey = regexp.MustCompile(`ah_[A-Za-z0-9_-]{8,}`)
 )
 
+// writeReport is a seam: a write to a fresh temp file does not fail on demand.
+var writeReport = func(f *os.File, report string) error {
+	_, err := f.WriteString(report)
+	return err
+}
+
 // Run builds the report, redacts it, writes it to a new temp file and prints the path.
 func Run(version string) error {
 	ts := time.Now().UTC().Format("20060102T150405Z")
@@ -73,7 +79,7 @@ func Run(version string) error {
 		return fmt.Errorf("Bericht schreiben: %w", err)
 	}
 	out := f.Name()
-	_, err = f.WriteString(report)
+	err = writeReport(f, report)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}

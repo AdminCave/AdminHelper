@@ -7,8 +7,11 @@ package push
 import (
 	"bytes"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 
 	"adminhelper-agent/internal/config"
@@ -70,5 +73,25 @@ func TestPreserveServicesEmptyWhenNoConfig(t *testing.T) {
 	// No persisted config -> empty stays empty (no crash, no spurious list).
 	if got := preserveServices(""); got != "" {
 		t.Fatalf("empty services with no config should stay empty, got %q", got)
+	}
+}
+
+// A server that presents no certificate leaves nothing to pin: Init stores nothing.
+func TestInitRefusesAnEmptyCertificateChain(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ADMINHELPER_MONITOR_DIR", dir)
+	orig := fetchPin
+	fetchPin = func(string) ([]byte, error) { return nil, nil }
+	t.Cleanup(func() { fetchPin = orig })
+
+	err := Init(InitParams{URL: "https://127.0.0.1:1", APIKey: "key", ServerID: "srv-1",
+		TLS: config.TLSOpts{Insecure: true}})
+	if err == nil || !strings.Contains(err.Error(), "presented no certificate") {
+		t.Errorf("Init = %v, want the empty chain refused", err)
+	}
+	for _, f := range []string{config.MonitorConfFile(), config.MonitorCACert()} {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s exists after the refused call (stat: %v)", f, err)
+		}
 	}
 }
