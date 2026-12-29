@@ -102,9 +102,9 @@ Der dauerhafte Skip am Check bleibt, wie er ist (`_SKIP`, Schalter, R-2137). Zei
 SQL-Bedingung nicht auswerten (Wochenfenster in einer Zeitzone, Tags), rund zwanzig Leser fragen `runs` aber in SQL.
 Deshalb gibt es zwei Antworten auf „läuft der Check?“:
 
-- **`runs` (SQL):** Spalte `enabled` an, kein `_SKIP`, `skipped_by` leer. Die Marke ist ein Zwischenspeicher, höchstens
-  eine Minute alt.
-- **`check_runs` (ein Check):** wertet die aktiven Skips jetzt aus. Vier Stellen fragen es und verwerfen sonst: vor dem
+- **`runs` (SQL) und `check_runs` (ein Check):** Spalte `enabled` an, kein `_SKIP`, `skipped_by` leer. Danach richten sich
+  Listen und Scheduler. Die Marke ist ein Zwischenspeicher, höchstens eine Minute alt.
+- **`runs_now` (ein Check):** wertet die aktiven Skips jetzt aus. Vier Stellen fragen es und verwerfen sonst: vor dem
   Lauf (`_load_run`), beim Schreiben des Ergebnisses unter der Sperre (`_apply_locked`, `_evaluate_push_check`) und vor
   der Meldung (`_claim_transition`). Ein Server geht genau zum Fensterbeginn aus; ein Lauf, der da noch unterwegs ist,
   setzte sonst jede Nacht einen Alarm. Beim Schalter gibt es dieselbe Lücke heute schon.
