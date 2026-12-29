@@ -1,5 +1,5 @@
 # Web: unuebersetzte Meldungen und Feldnamen — Task-Ledger
-Status: geplant · Branch: feature/klein-ui-web-2 · Review: am Ende
+Status: aktiv · Branch: feature/klein-ui-web-2 · Review: am Ende
 Spec: docs/features/klein-ui-web-2.md (Roadmap R-0720)
 Heavy: none — kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
