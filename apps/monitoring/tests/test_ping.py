@@ -4,8 +4,10 @@
 
 """PingChecker — RTT parsing + target hardening. The target is passed to a
 subprocess argv, so _valid_target is a command-injection boundary:
-anything but a bare hostname/IP must be refused BEFORE the subprocess runs. The
-subprocess (valid-target) path is left out — it needs the network."""
+anything but a bare hostname/IP must be refused BEFORE the subprocess runs. A
+real ping needs the network, so the tests with a valid target fake the subprocess."""
+
+import subprocess
 
 import pytest
 
@@ -27,6 +29,15 @@ class TestParseRtt:
     @pytest.mark.parametrize("out", ["", "no timing here", "latency: none"])
     def test_returns_none_without_a_match(self, out):
         assert _parse_rtt(out) is None
+
+
+def test_a_round_trip_of_zero_is_still_measured(monkeypatch):
+    out = "64 bytes from h: icmp_seq=1 ttl=64 time=0.0 ms"
+    monkeypatch.setattr(
+        subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, out, "")
+    )
+    status, _message, metrics = PingChecker().run({"target": "127.0.0.1"})
+    assert (status, metrics) == ("ok", {"ping_rtt_ms": 0.0})
 
 
 class TestPingTargetHardening:
