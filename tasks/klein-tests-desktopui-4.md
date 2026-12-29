@@ -1,0 +1,24 @@
+# Desktop-UI-Test-Luecken — Task-Ledger
+Status: geplant · Branch: feature/klein-tests-desktopui-4 · Review: am Ende
+Spec: docs/features/klein-tests-desktopui-4.md (Roadmap R-0784, R-2268, R-2359)
+Heavy: none — nur vitest-Dateien
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Sprache, Quelle `file` und andere Sync-URL (R-0784)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/i18n/i18n.test.ts, apps/desktop/ui/src/lib/stores/connections.reload.test.ts
+Änderung: `resolveLanguage('fr')` unter `de-DE` gibt `de`; lokaler Fehler nach lokalem Erfolg behält die Liste, nach Server-Erfolg leert er sie; eine fehlschlagende andere Sync-URL leert die Liste.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n/i18n.test.ts src/lib/stores/connections.reload.test.ts
+Doku: keine (nur Tests)
+
+### T2 — `probeTarget` mit `host:port` ohne Schema (R-2268)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connectionList.test.ts
+Änderung: Fall `nas.example:8080` ergibt Host `nas.example`, Port 8080.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connectionList.test.ts
+Doku: keine (nur Tests)
+
+### T3 — Doppelklick als echte Ereignisfolge (R-2359)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/connections/ConnectionTable.test.ts, apps/desktop/ui/src/components/terminal/SessionTabs.test.ts
+Änderung: click, click, dblclick auf Zeile, Stern, Bearbeiten und Reiter: die Zeile startet genau eine Verbindung, Stern und Bearbeiten starten keine, der Reiter löst genau einmal ab.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/connections/ConnectionTable.test.ts src/components/terminal/SessionTabs.test.ts
+Doku: keine (nur Tests)
