@@ -45,6 +45,7 @@ from app.modules.frp.config_generator import (
     _AGENT_IDENTITY_DIR,
     generate_frpc_toml,
     generate_frps_toml,
+    generate_visitor_toml,
 )
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.proxy_key import PROXY_KEY_META, proxy_key
@@ -521,19 +522,24 @@ def test_a_tunnel_taken_out_of_the_policy_takes_no_new_connection(
         assert _https_proxies(frps) == {f"{SERVER_A}.t-web": "online"}
 
 
-# The visitor side of an STCP tunnel as the desktop writes it (frpc.rs), on a port of its own in
-# the network namespace of frps.
+# A port of its own for the visitor in the network namespace of frps.
 _VISITOR_PORT = 6000
-_VISITOR_BLOCK = f"""
-[[visitors]]
-name = "v-ssh"
-type = "stcp"
-serverName = "t-ssh"
-serverUser = "{SERVER_A}"
-secretKey = "stcp-secret-placeholder"
-bindAddr = "127.0.0.1"
-bindPort = {_VISITOR_PORT}
-"""
+
+
+def _visitor_of_the_generator() -> str:
+    """The desktop's visitor config for t-ssh, with the identity directory the desktop fills in
+    pointing at the files _frpc mounts."""
+    tunnel = _tunnel("t-ssh", SERVER_A, "stcp", visitor_port=_VISITOR_PORT)
+    toml = generate_visitor_toml(FrpServerConfig(**CONFIG), [tunnel], "ops-admin")
+    for name, mounted in (
+        ("cert.pem", "agent.crt"),
+        ("key.pem", "agent.key"),
+        ("ca.crt", "ca.crt"),
+    ):
+        toml = _edit(toml, "{{IDENTITY_DIR}}/" + name, f"{_AGENT_IDENTITY_DIR}/{mounted}")
+    return toml
+
+
 _SSH_DIALED = "] [t-ssh] connect to local service [127.0.0.1:22] error: "
 
 
@@ -545,7 +551,7 @@ def test_a_visitor_connection_to_a_tunnel_the_policy_holds_reaches_the_host(
     host_root, visitor_root = tmp_path / "host", tmp_path / "visitor"
     host_root.mkdir()
     visitor_root.mkdir()
-    visitor_toml = _visitor(frpc_toml) + _VISITOR_BLOCK
+    visitor_toml = _visitor_of_the_generator()
     seen = len(frps.logs())
     with _frpc(docker, frps, host_root, pki, frpc_toml) as host:
         deadline = time.monotonic() + WAIT * 3
@@ -669,3 +675,52 @@ def test_a_login_naming_the_run_id_of_a_connected_host_does_not_replace_it(
             assert _LOGGED_IN not in host.logs()[seen:], host.logs()[seen:]
             time.sleep(0.2)
         assert _https_proxies(frps) == {f"{SERVER_A}.t-web": "online"}
+
+
+def _verify(docker: str, root: Path, toml: str) -> subprocess.CompletedProcess:
+    """`frpc verify` on toml, with the frpc the stack pins."""
+    # A directory of its own, as in _frpc: tmp_path itself is closed to root without capabilities.
+    conf = root / "conf"
+    conf.mkdir(exist_ok=True)
+    (conf / "frpc.toml").write_text(toml, encoding="utf-8")
+    run = [docker, "run", "--rm", "--network", "none", "--cap-drop", "ALL"]
+    run += ["-v", f"{conf}:/etc/frp:ro", "--entrypoint", "frpc", FRPC_IMAGE]
+    run += ["verify", "-c", "/etc/frp/frpc.toml"]
+    return subprocess.run(run, capture_output=True, text=True, timeout=120)
+
+
+TUNNEL_FORMS = {
+    "stcp": ("stcp", {}),
+    "https with custom domains": ("https", {"custom_domains": "web.example,www.web.example"}),
+    "extra_config": (
+        "stcp",
+        {
+            "extra_config": json.dumps(
+                {"transport.useEncryption": True, "transport.useCompression": True}
+            )
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("case", list(TUNNEL_FORMS))
+def test_frpc_takes_every_tunnel_form_of_the_generator(docker, tmp_path, case):
+    tunnel_type, fields = TUNNEL_FORMS[case]
+    tunnel = _tunnel("t-form", SERVER_A, tunnel_type, **fields)
+    toml = generate_frpc_toml(
+        FrpServerConfig(**CONFIG), [tunnel], SERVER_A, ["ops-admin"], key_generation=0
+    )
+    assert 'name = "t-form"' in toml
+    for key in json.loads(fields.get("extra_config", "{}")):
+        assert f"{key} = true" in toml
+
+    result = _verify(docker, tmp_path, toml)
+    assert result.returncode == 0, result.stdout + result.stderr
+    # The check can fail: the same config with a port that is no number is refused.
+    broken = _edit(toml, f"localPort = {tunnel.local_port}", 'localPort = "no port"')
+    assert _verify(docker, tmp_path, broken).returncode != 0
+
+
+def test_frpc_takes_the_visitor_config_of_the_generator(docker, tmp_path):
+    result = _verify(docker, tmp_path, _visitor_of_the_generator())
+    assert result.returncode == 0, result.stdout + result.stderr

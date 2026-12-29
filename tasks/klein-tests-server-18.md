@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/klein-tests-server-18/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_proxy_audit.py tests/test_hooks_audit.py
 Doku: keine (nur Tests)
 
-### T2 — Generator-Ausgabe gegen echtes frpc (R-2247)  [ ]
+### T2 — Generator-Ausgabe gegen echtes frpc (R-2247)  [x]
 Komponente: server · Dateien: apps/server/tests/test_frps_policy_live.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frps_policy_live.py) @6920ee99c 2026-12-29T12:57:47+01:00
+Review: approve (.ah-out/review/klein-tests-server-18/T2.verdict.json)
 Änderung: der Live-Visitor kommt aus `generate_visitor_toml` statt aus einem Handblock; `frpc verify` je Tunnelform (stcp, https mit custom_domains, extra_config).
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py
 Doku: keine (nur Tests)
