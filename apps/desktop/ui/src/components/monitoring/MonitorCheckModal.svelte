@@ -31,23 +31,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
   import CheckConfigFields from '../monitoring/CheckConfigFields.svelte';
-  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
-    open: boolean;
     target: MonitorCheck | null;
     serverId: string;
     onClose: () => void;
     onSaved: () => void;
   }
-  let { open, target, serverId, onClose, onSaved }: Props = $props();
+  let { target, serverId, onClose, onSaved }: Props = $props();
 
-  // Seeded for real by the $effect below whenever the modal opens; the initial
-  // value must not capture the reactive `serverId` prop (svelte warning).
-  let form = $state<CheckForm>(emptyCheckForm(''));
+  // Read once: the caller mounts this dialog on each opening (R-0715).
+  // svelte-ignore state_referenced_locally
+  let form = $state<CheckForm>(target ? checkToForm(target) : emptyCheckForm(serverId));
   let saving = $state(false);
   // Fails in a row from before system_state was picked in this form; leaving the
   // type with its suggested 1 gives it back (failsAfterTypeChange).
@@ -57,40 +55,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // opening and only once the form is a central check, the other types never need them.
   let serverChecks = $state<MonitorCheck[]>([]);
   let checksLoaded = false;
-  // Counts the openings and closings: an answer that arrives after the modal closed or
-  // opened again belongs to the earlier opening and must not set its partner list.
-  let openings = 0;
 
   let isNew = $derived(target === null);
   // A central dns check compares each answer with the one it learned first.
   let canRebaseline = $derived(learnsBaseline(target));
 
   // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
-  let pristine = '';
-  const discard = discardGuard();
   const snapshot = (): string => JSON.stringify(form);
+  const pristine = snapshot();
+  const discard = discardGuard();
 
   $effect(() => {
-    openings += 1;
-    if (!open) return;
-    form = target ? checkToForm(target) : emptyCheckForm(serverId);
-    failsBefore = undefined;
-    checksLoaded = false;
-    serverChecks = [];
-    pristine = untrack(snapshot);
-  });
-
-  $effect(() => {
-    if (!open || form.checkType !== 'central' || checksLoaded) return;
+    if (form.checkType !== 'central' || checksLoaded) return;
     const s = $session;
     if (!s) return;
     checksLoaded = true;
     const sid = form.serverId;
-    const opening = openings;
     monitoringApi
       .fetchStatus(s)
       .then((all) => {
-        if (opening === openings) serverChecks = all.filter((c) => c.serverId === sid);
+        serverChecks = all.filter((c) => c.serverId === sid);
       })
       .catch((err: unknown) => reportError(errMsg(err)));
   });
@@ -170,7 +154,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <Modal
-  {open}
+  open
   title={isNew ? $t('monitoring.checkEdit.new') : form.name || $t('monitoring.checkEdit.edit')}
   width="640px"
   {onClose}

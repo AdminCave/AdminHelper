@@ -16,30 +16,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { saveAlert, deleteAlert } from '$lib/stores/monitoring';
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
-  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
-    open: boolean;
     editing: AlertRule | null;
     servers: Server[];
     onClose: () => void;
   }
-  let { open, editing, servers, onClose }: Props = $props();
+  let { editing, servers, onClose }: Props = $props();
 
-  let name = $state('');
-  let channel = $state<AlertChannel>('webhook');
-  let matchSeverity = $state<'' | MonitorSeverity>('');
-  let matchServerId = $state('');
-  let cooldown = $state(30);
-  let webhookUrl = $state('');
-  let emailRecipients = $state('');
+  // Read once: the caller mounts this dialog on each opening (R-0715).
+  // svelte-ignore state_referenced_locally
+  const rule = editing;
+  const cfg = rule?.channelConfig ?? {};
+  let name = $state(rule?.name ?? '');
+  let channel = $state<AlertChannel>(rule?.channel ?? 'webhook');
+  let matchSeverity = $state((rule?.matchSeverity ?? '') as '' | MonitorSeverity);
+  let matchServerId = $state(rule?.matchServerId ?? '');
+  let cooldown = $state(rule?.cooldownMinutes ?? 30);
+  let webhookUrl = $state(cfg.url ?? '');
+  let emailRecipients = $state(Array.isArray(cfg.recipients) ? cfg.recipients.join(', ') : '');
   let saving = $state(false);
 
   // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
-  let pristine = '';
   const discard = discardGuard();
   const snapshot = (): string =>
     JSON.stringify([
@@ -51,21 +52,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       webhookUrl,
       emailRecipients,
     ]);
+  const pristine = snapshot();
 
   let isNew = $derived(editing === null);
-
-  $effect(() => {
-    if (!open) return;
-    name = editing?.name ?? '';
-    channel = editing?.channel ?? 'webhook';
-    matchSeverity = (editing?.matchSeverity ?? '') as '' | MonitorSeverity;
-    matchServerId = editing?.matchServerId ?? '';
-    cooldown = editing?.cooldownMinutes ?? 30;
-    const cfg = editing?.channelConfig ?? {};
-    webhookUrl = cfg.url ?? '';
-    emailRecipients = Array.isArray(cfg.recipients) ? cfg.recipients.join(', ') : '';
-    pristine = untrack(snapshot);
-  });
 
   function buildChannelConfig(): AlertChannelConfig {
     if (channel === 'webhook') return { url: webhookUrl.trim() };
@@ -122,7 +111,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <Modal
-  {open}
+  open
   title={isNew ? $t('monitoring.alertEdit.new') : name || $t('monitoring.alertEdit.edit')}
   width="600px"
   {onClose}

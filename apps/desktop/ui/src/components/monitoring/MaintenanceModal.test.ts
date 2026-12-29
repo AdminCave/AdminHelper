@@ -45,7 +45,7 @@ afterEach(() => {
 
 function mount(editing: MaintenanceWindow | null = null) {
   return render(MaintenanceModal, {
-    props: { open: true, editing, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
+    props: { editing, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
   });
 }
 

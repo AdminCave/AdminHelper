@@ -587,17 +587,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </Modal>
 {/if}
 
-<MonitorCheckModal
-  open={$checkEditor.open}
-  target={$checkEditor.target}
-  serverId={$checkEditor.serverId}
-  onClose={closeCheckEditor}
-  onSaved={() => void loadMonitoring()}
-/>
+{#if $checkEditor.open}
+  <MonitorCheckModal
+    target={$checkEditor.target}
+    serverId={$checkEditor.serverId}
+    onClose={closeCheckEditor}
+    onSaved={() => void loadMonitoring()}
+  />
+{/if}
 
-{#if machine}
+{#if machine && maintOpen}
   <MaintenanceModal
-    open={maintOpen}
     editing={null}
     serverId={machine}
     onClose={() => (maintOpen = false)}

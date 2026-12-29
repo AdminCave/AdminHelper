@@ -36,6 +36,7 @@ import {
   type ObjectsChoice,
 } from '$lib/stores/monitorObjects';
 import {
+  checkEditor,
   monitoring,
   monitoringDiscovery,
   monitoringFindings,
@@ -813,13 +814,17 @@ describe('ServerObjectsPage', () => {
   it('offers maintenance and a new check for the server, as the old page does (R-1923)', async () => {
     loaded(OBJECTS);
     render(ServerObjectsPage, { now: NOW });
-    expect(propsOf(mocks.maintenance).open).toBe(false);
-    expect(propsOf(mocks.maintenance).serverId).toBe('s1');
+    expect(mocks.maintenance).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: 'Wartungsfenster' }));
-    await waitFor(() => expect(propsOf(mocks.maintenance).open).toBe(true));
+    await waitFor(() => expect(mocks.maintenance).toHaveBeenCalledTimes(1));
+    expect(propsOf(mocks.maintenance).serverId).toBe('s1');
     await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     expect(mocks.openEditor).toHaveBeenCalledWith(null, 's1');
-    expect(mocks.checkModal).toHaveBeenCalledTimes(1);
+    expect(mocks.checkModal).not.toHaveBeenCalled();
+    (checkEditor as Writable<unknown>).set({ open: true, target: null, serverId: 's1' });
+    await waitFor(() => expect(mocks.checkModal).toHaveBeenCalledTimes(1));
+    expect(propsOf(mocks.checkModal).serverId).toBe('s1');
+    (checkEditor as Writable<unknown>).set({ open: false, target: null, serverId: '' });
   });
 
   it('shows the heartbeat of the agent and what the checks of the server cost', () => {

@@ -41,24 +41,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
   import CheckConfigFields from './CheckConfigFields.svelte';
-  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
-    open: boolean;
     editing: MonitoringTemplateFull | null;
     onClose: () => void;
   }
-  let { open, editing, onClose }: Props = $props();
+  let { editing, onClose }: Props = $props();
 
-  let name = $state('');
-  let description = $state('');
+  // Read once: the caller mounts this dialog on each opening (R-0715).
+  // svelte-ignore state_referenced_locally
+  const start = editing ? templateToForm(editing) : emptyTemplateForm();
+  let name = $state(start.name);
+  let description = $state(start.description);
   // Nested defs are kept as $state arrays of reactive objects so CheckConfigFields
   // can mutate def.config in place (Svelte 5 fine-grained reactivity).
-  let checkDefs = $state<TemplateCheckDef[]>([]);
-  let alertDefs = $state<TemplateAlertDef[]>([]);
+  let checkDefs = $state<TemplateCheckDef[]>(start.checkDefs);
+  let alertDefs = $state<TemplateAlertDef[]>(start.alertDefs);
   // Per check definition: fails in a row from before system_state was picked;
   // leaving the type with its suggested 1 gives it back (failsAfterTypeChange).
   // Keyed by the def, not its index, so removing a card above keeps it apart.
@@ -69,9 +70,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let assignBusy = $state(false);
 
   // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
-  let pristine = '';
   const discard = discardGuard();
   const snapshot = (): string => JSON.stringify([name, description, checkDefs, alertDefs]);
+  const pristine = snapshot();
 
   let isNew = $derived(editing === null);
   // Assignments come from the LIVE store copy, not the editing snapshot —
@@ -84,18 +85,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let unassignedServers = $derived(
     $monitoringServers.filter((s) => !assignments.some((a) => a.serverId === s.id)),
   );
-
-  $effect(() => {
-    if (!open) return;
-    const form = editing ? templateToForm(editing) : emptyTemplateForm();
-    name = form.name;
-    description = form.description;
-    checkDefs = form.checkDefs;
-    alertDefs = form.alertDefs;
-    selectedServerIds = [];
-    newTag = '';
-    pristine = untrack(snapshot);
-  });
 
   async function onAssignSelected(): Promise<void> {
     if (!editing || selectedServerIds.length === 0 || assignBusy) return;
@@ -192,7 +181,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <Modal
-  {open}
+  open
   title={isNew ? $t('monitoring.tplEdit.new') : name || $t('monitoring.tplEdit.edit')}
   width="760px"
   {onClose}
@@ -215,7 +204,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <h3 class="def-section-title">{$t('monitoring.tplEdit.checkDefs')}</h3>
       <button class="btn small" onclick={addCheck}>+ {$t('monitoring.tplEdit.addCheck')}</button>
     </div>
-    {#each checkDefs as def, idx (idx)}
+    {#each checkDefs as def, idx (def)}
       <div class="def-card">
         <div class="form-grid">
           <label class="field">
@@ -303,7 +292,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <h3 class="def-section-title">{$t('monitoring.tplEdit.alertDefs')}</h3>
       <button class="btn small" onclick={addAlert}>+ {$t('monitoring.tplEdit.addAlert')}</button>
     </div>
-    {#each alertDefs as def, idx (idx)}
+    {#each alertDefs as def, idx (def)}
       <div class="def-card">
         <div class="form-grid">
           <label class="field">

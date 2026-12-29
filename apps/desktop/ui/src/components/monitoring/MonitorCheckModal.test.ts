@@ -52,7 +52,7 @@ function field(container: HTMLElement, label: string): HTMLInputElement | HTMLSe
 
 async function mount() {
   const r = render(MonitorCheckModal, {
-    props: { open: true, target: null, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
+    props: { target: null, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
   });
   await tick();
   return r;
@@ -122,16 +122,9 @@ describe('MonitorCheckModal fails from before system_state (T28)', () => {
   });
 
   it('forgets the value from before when the form opens again', async () => {
-    const props = {
-      open: true,
-      target: null,
-      serverId: 'srv-1',
-      onClose: vi.fn(),
-      onSaved: vi.fn(),
-    };
-    const { container, rerender } = await mount();
-    await fireEvent.input(field(container, FAILS), { target: { value: '5' } });
-    await pickType(container, 'system_state');
+    const first = await mount();
+    await fireEvent.input(field(first.container, FAILS), { target: { value: '5' } });
+    await pickType(first.container, 'system_state');
 
     const stored: MonitorCheck = {
       id: 'm1',
@@ -144,8 +137,10 @@ describe('MonitorCheckModal fails from before system_state (T28)', () => {
       enabled: true,
       config: {},
     };
-    await rerender({ ...props, open: false });
-    await rerender({ ...props, target: stored });
+    first.unmount();
+    const { container } = render(MonitorCheckModal, {
+      props: { target: stored, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
+    });
     await tick();
     expect(field(container, FAILS).value).toBe('1');
 
@@ -173,7 +168,7 @@ describe('MonitorCheckModal central (R-1224)', () => {
 
   async function mountStored(target: MonitorCheck, onSaved = vi.fn()) {
     const r = render(MonitorCheckModal, {
-      props: { open: true, target, serverId: 'srv-1', onClose: vi.fn(), onSaved },
+      props: { target, serverId: 'srv-1', onClose: vi.fn(), onSaved },
     });
     await tick();
     return r;
@@ -254,12 +249,12 @@ describe('MonitorCheckModal central (R-1224)', () => {
     const first = stored({ sensor: 'tls' });
     const second = { ...first, id: 'c2', serverId: 'srv-2' };
     const props = { onClose: vi.fn(), onSaved: vi.fn(), serverId: 'srv-1' };
-    const { container, rerender } = render(MonitorCheckModal, {
-      props: { ...props, open: true, target: first },
+    const opening = render(MonitorCheckModal, {
+      props: { ...props, target: first },
     });
     await tick();
-    await rerender({ ...props, open: false, target: first });
-    await rerender({ ...props, open: true, target: second });
+    opening.unmount();
+    const { container } = render(MonitorCheckModal, { props: { ...props, target: second } });
     await waitFor(() => expect(options(field(container, 'Agent-Partner'))).toEqual(['', 'new']));
 
     answerFirst([{ ...stored({ sensor: 'tls' }), id: 'old', name: 'old', checkType: 'probe' }]);

@@ -12,30 +12,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
-  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
-    open: boolean;
     editing: MaintenanceWindow | null;
     serverId: string;
     onClose: () => void;
     onSaved: () => void;
   }
-  let { open, editing, serverId, onClose, onSaved }: Props = $props();
+  let { editing, serverId, onClose, onSaved }: Props = $props();
 
-  let kind = $state<'once' | 'weekly'>('once');
-  let startsLocal = $state('');
-  let endsLocal = $state('');
-  let weekdays = $state<number[]>([]);
-  let startTime = $state('02:00');
-  let durationMinutes = $state(120);
-  let tz = $state('UTC');
-  let note = $state('');
-  let isGlobal = $state(false);
-  let enabled = $state(true);
   let saving = $state(false);
 
   let isNew = $derived(editing === null);
@@ -64,8 +52,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
 
+  // Read once: the caller mounts this dialog on each opening (R-0715).
+  // svelte-ignore state_referenced_locally
+  const win = editing;
+  let kind = $state<'once' | 'weekly'>(win?.kind ?? 'once');
+  let startsLocal = $state(utcIsoToLocalInput(win?.startsAt));
+  let endsLocal = $state(utcIsoToLocalInput(win?.endsAt));
+  let weekdays = $state<number[]>(win?.weekdays ? [...win.weekdays] : []);
+  let startTime = $state(win?.startTime ?? '02:00');
+  let durationMinutes = $state(win?.durationMinutes ?? 120);
+  // Timezone default = the client's zone — the wall-clock the user thinks in.
+  let tz = $state(win?.timezone ?? clientTimezone());
+  let note = $state(win?.note ?? '');
+  let isGlobal = $state(win ? win.serverId == null : false);
+  let enabled = $state(win?.enabled ?? true);
+
   // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
-  let pristine = '';
   const discard = discardGuard();
   const snapshot = (): string =>
     JSON.stringify([
@@ -80,22 +82,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       isGlobal,
       enabled,
     ]);
-
-  $effect(() => {
-    if (!open) return;
-    kind = editing?.kind ?? 'once';
-    startsLocal = utcIsoToLocalInput(editing?.startsAt);
-    endsLocal = utcIsoToLocalInput(editing?.endsAt);
-    weekdays = editing?.weekdays ? [...editing.weekdays] : [];
-    startTime = editing?.startTime ?? '02:00';
-    durationMinutes = editing?.durationMinutes ?? 120;
-    // Timezone default = the client's zone — the wall-clock the user thinks in.
-    tz = editing?.timezone ?? clientTimezone();
-    note = editing?.note ?? '';
-    isGlobal = editing ? editing.serverId == null : false;
-    enabled = editing?.enabled ?? true;
-    pristine = untrack(snapshot);
-  });
+  const pristine = snapshot();
 
   function buildInput(): MaintenanceInput | null {
     if (kind === 'once') {
@@ -176,7 +163,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <Modal
-  {open}
+  open
   title={isNew ? $t('monitoring.maint.new') : $t('monitoring.maint.edit')}
   width="560px"
   {onClose}

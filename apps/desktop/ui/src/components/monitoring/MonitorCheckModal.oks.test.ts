@@ -64,7 +64,7 @@ function existing(over: Partial<MonitorCheck> = {}): MonitorCheck {
 
 async function mount(target: MonitorCheck | null) {
   const r = render(MonitorCheckModal, {
-    props: { open: true, target, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
+    props: { target, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
   });
   await tick();
   return r;
