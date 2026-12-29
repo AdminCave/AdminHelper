@@ -29,8 +29,10 @@ Review: approve (.ah-out/review/klein-tests-agent-9/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine Test-Naht)
 
-### T4 — Report-Tests ohne Platten und Sensoren des Testrechners (R-2261)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/report_test.go, apps/agent/internal/monitor/report_golden_linux_test.go
+### T4 — Report-Tests ohne Platten und Sensoren des Testrechners (R-2261)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/report_test.go, apps/agent/internal/monitor/report_golden_linux_test.go, apps/agent/internal/monitor/report.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @8f04bb800 2026-12-29T12:18:42+01:00
+Review: approve (.ah-out/review/klein-tests-agent-9/T4.verdict.json)
 Änderung: `stubReportHost` stubbt Platten- und Temperaturabruf; ein Test prüft, dass beide im Report ankommen.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
