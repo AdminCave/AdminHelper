@@ -1,5 +1,5 @@
 # Skript-Tests aus dem Audit, Teil 3 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-skripte-3 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-skripte-3 · Review: am Ende
 Spec: docs/features/klein-tests-skripte-3.md (Roadmap R-0596, R-2367, R-2371)
 Heavy: linux-full — desktop_e2e_connect.sh laeuft nur im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,8 +21,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (nur Test)
 
-### T3 — Projekt-Label an jedem Aufraeum-Aufruf  [ ]
+### T3 — Projekt-Label an jedem Aufraeum-Aufruf  [x]
 Komponente: scripts · Dateien: scripts/tests/uninstall_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- uninstall_test) @422229e26 2026-12-29T14:35:27+01:00
+Review: am Ende (Branch-Review)
 Änderung: Jeder `ps -aq`, `network ls -q` und `volume ls -q` im Stub-Log traegt das Label des Projekts, und alle drei kommen vor (R-2371).
 Verify: bash scripts/dev/verify.sh scripts --strict -- uninstall_test
 Doku: keine (nur Test)
