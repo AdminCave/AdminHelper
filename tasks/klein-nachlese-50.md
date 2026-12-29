@@ -14,8 +14,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-frp-15.md
 Task-Review: am Ende
 
-### T2 — diagnostics_test: quotierte Namen in environment: (R-2664)  [ ]
+### T2 — diagnostics_test: quotierte Namen in environment: (R-2664)  [x]
 Komponente: scripts · Dateien: scripts/tests/diagnostics_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- diagnostics_test) @86f8dc662 2026-12-29T23:35:53+01:00
+Review: approve (.ah-out/review/klein-nachlese-50/T2.verdict.json)
 Änderung: Das Muster erkennt den Namen auch in einfachen und doppelten Anfuehrungszeichen.
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (nur Test)
