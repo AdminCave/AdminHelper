@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-provision-3 — Task-Ledger
-Status: bereit · Branch: feature/kern-provision-3 · Review: am Ende
+Status: erledigt · Branch: feature/kern-provision-3 · Review: am Ende
 Spec: docs/features/kern-provision-3.md (Roadmap R-2444)
 Heavy: linux-full — Server-API der Provisionierung
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
