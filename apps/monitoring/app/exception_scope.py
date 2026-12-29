@@ -9,7 +9,9 @@ share. The time logic of once and weekly is app.maintenance's, so a window taken
 from monitor_maintenance runs exactly when it ran before.
 
 A check runs when its column is on and no skip is in force (R-1637): the column stays
-the switch of the system (module and template sync), the skip is the admin's."""
+the switch of the system (module and template sync), the skip is the admin's. A standing
+skip on the check itself is its switch; a timed one and one on a wider scope hold the
+check through the mark MonitorCheck.skipped_by (R-1903)."""
 
 from __future__ import annotations
 
@@ -75,9 +77,9 @@ BINDABLE_KINDS = ("mount", "disk", "container", "guest-backup")
 # The VMIDs exclude_vmids takes as a number (check_configs, qm(1)).
 _VMIDS = range(100, 1_000_000_000)
 
-# The rows that apply for as long as they stand: a skip is permanent only (the API
-# refuses another duration); a timed no_rating is not plain (_PLAIN_NO_RATING), the
-# engine reads it with load_rating_exceptions.
+# The rows that apply for as long as they stand. A timed skip is not a check's switch
+# (_SKIP), it holds the check through the mark skipped_by; a timed no_rating is not plain
+# (_PLAIN_NO_RATING), the engine reads it with load_rating_exceptions.
 _STANDING = (
     MonitorException.duration_kind == "permanent",
     MonitorException.enabled.is_(True),
@@ -97,7 +99,10 @@ _PLAIN_NO_RATING = (
 
 # The SQL condition of a check a skip in force keeps from running, and the filter of the
 # checks that run; check_runs answers the latter for one loaded row.
-skipped = exists().where(MonitorException.check_id == MonitorCheck.id, *_SKIP)
+skipped = or_(
+    MonitorCheck.skipped_by.is_not(None),
+    exists().where(MonitorException.check_id == MonitorCheck.id, *_SKIP),
+)
 runs = and_(MonitorCheck.enabled.is_(True), ~skipped)
 
 # Each character fnmatch reads as a wildcard, in the bracket that matches it alone.
@@ -774,11 +779,12 @@ def check_runs(db: Session, check: MonitorCheck) -> bool:
     """``runs`` for one loaded check: its column on and no skip in force."""
     if check.enabled is not True:
         return False
-    return not db.query(exists().where(MonitorException.check_id == check.id, *_SKIP)).scalar()
+    return not db.query(exists().where(MonitorCheck.id == check.id, skipped)).scalar()
 
 
 def check_skips(db: Session, check_id: str) -> list[MonitorException]:
-    """The skips in force on one check, by id."""
+    """The skips one check is switched off with, by id; not those that hold it through
+    its mark (skipped_by): its switch does not end them."""
     return (
         db.query(MonitorException)
         .filter(MonitorException.check_id == check_id, *_SKIP)
@@ -787,13 +793,34 @@ def check_skips(db: Session, check_id: str) -> list[MonitorException]:
     )
 
 
-def load_skips(db: Session) -> dict[str, MonitorException]:
-    """The skip in force of each check that has one, by check id, for readers of many
-    checks. Of two on one check (the API refuses a second) the lower id answers."""
+def load_own_skips(db: Session) -> dict[str, MonitorException]:
+    """The skip each check is switched off with, by check id. Of two on one check (the API
+    refuses a second) the lower id answers."""
     skips: dict[str, MonitorException] = {}
     for row in db.query(MonitorException).filter(*_SKIP).order_by(MonitorException.id):
         skips.setdefault(row.check_id, row)
     return skips
+
+
+def load_skips(db: Session) -> dict[str, MonitorException]:
+    """The skip that keeps each skipped check from running, by check id, for readers of
+    many checks: the one it is switched off with, else the one that holds it now
+    (skipped_by)."""
+    own: dict[str, MonitorException] = {}
+    held: dict[str, MonitorException] = {}
+    # One query for both: the template sync reads them once per server (R-2138).
+    rows = (
+        db.query(MonitorException, MonitorCheck.id)
+        .outerjoin(MonitorCheck, MonitorCheck.skipped_by == MonitorException.id)
+        .filter(or_(MonitorCheck.id.is_not(None), and_(*_SKIP)))
+        .order_by(MonitorException.id)
+    )
+    for row, held_id in rows:
+        if held_id is None:
+            own.setdefault(row.check_id, row)
+        else:
+            held[held_id] = row
+    return held | own
 
 
 def load_no_rating(db: Session, check_id: str) -> list[MonitorException]:

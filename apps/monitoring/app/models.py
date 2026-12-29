@@ -158,6 +158,11 @@ class MonitorCheck(Base):
     rule_layer = Column(Text, nullable=True)
     # Evaluated and shown, never alerted: a module check the admin took over quietly.
     silent = Column(Boolean, nullable=False, default=False, server_default=false())
+    # The timed or wide skip that keeps the check from running now (R-1903): SQL cannot
+    # weigh a weekly window or a tag, so the readers of many checks read this instead
+    # (app.exception_scope.runs). No foreign key: a deleted exception must not clear it
+    # behind the scheduler's back.
+    skipped_by = Column(String, nullable=True)
     created_at = Column(DateTime, server_default=utc_now_sql())
     updated_at = Column(DateTime, server_default=utc_now_sql(), onupdate=utc_now_sql())
 
@@ -224,6 +229,9 @@ class MonitorState(Base):
     # object rows stay written on change only (ADR 0004 §5); /objects reads it, /status
     # does not.
     object_values = Column(Text, nullable=True)
+    # What the check reports while an exception mutes some of its objects or rules (R-1903),
+    # JSON; NULL: what the state says.
+    reporting = Column(Text, nullable=True)
 
     def to_dict(self) -> dict:
         # Unreadable details must not take the whole answer down; the stored text stays.

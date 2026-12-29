@@ -37,6 +37,7 @@ from app.exception_scope import (
     load_no_notify,
     load_no_rating,
     load_observed,
+    load_own_skips,
     load_rating_exceptions,
     load_skips,
     load_tags,
@@ -649,6 +650,9 @@ def test_runs(db_engine):
             ("ended", True),
             ("switched-off-skip", True),
             ("timed", True),
+            ("held", True),
+            ("held-and-skipped", True),
+            ("held-by-a-deleted-one", True),
             ("column-off", False),
             ("column-null", None),
             ("plain", True),
@@ -670,7 +674,7 @@ def test_runs(db_engine):
                 exc("s1", "check", check_id="skipped", effect="skip"),
                 exc("s2", "check", check_id="ended", effect="skip", ended_at=NOW),
                 exc("s3", "check", check_id="switched-off-skip", effect="skip", enabled=False),
-                # Permanent only: a timed skip, even one whose window runs, applies never.
+                # A timed or wide skip holds a check through its mark, not by itself.
                 once(
                     datetime(2020, 1, 1),
                     datetime(2099, 1, 1),
@@ -680,13 +684,21 @@ def test_runs(db_engine):
                     effect="skip",
                 ),
                 exc("n1", "check", check_id="plain"),  # no_notify does not stop a check
+                exc("s5", "server", server_id="srv-1", effect="skip"),
+                exc("s6", "check", check_id="held-and-skipped", effect="skip"),
             ]
         )
+        db.get(MonitorCheck, "held").skipped_by = "s5"
+        db.get(MonitorCheck, "held-and-skipped").skipped_by = "s5"
+        db.get(MonitorCheck, "held-by-a-deleted-one").skipped_by = "s0"
         db.commit()
         running = {c.id for c in db.query(MonitorCheck).filter(runs)}
         assert running == {"ended", "switched-off-skip", "timed", "plain"}
         assert {c.id for c in db.query(MonitorCheck) if check_runs(db, c)} == running
-        assert {k: v.id for k, v in load_skips(db).items()} == {"skipped": "s1"}
+        # What names the skip prefers the one the check is switched off with.
+        own = {"skipped": "s1", "held-and-skipped": "s6"}
+        assert {k: v.id for k, v in load_own_skips(db).items()} == own
+        assert {k: v.id for k, v in load_skips(db).items()} == own | {"held": "s5"}
     finally:
         db.close()
 

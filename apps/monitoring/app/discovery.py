@@ -40,7 +40,7 @@ from app.catalog.model import VHOST_APPS, Module
 from app.checkers.agent import agent_number
 from app.core.bounds import CREDENTIAL_REF_MAX, CREDENTIAL_REF_PATTERN
 from app.core.time import utcnow_naive
-from app.exception_scope import load_skips
+from app.exception_scope import load_own_skips
 from app.models import MonitorCheck, MonitorDiscovery, MonitorFinding
 
 logger = logging.getLogger(__name__)
@@ -685,8 +685,10 @@ def _update_findings(
     }
     watched: set[tuple[str, str]] = set()
     silent: set[tuple[str, str]] = set()
-    # Watched: a check of it runs. One the admin switched off watches nothing.
-    skips = load_skips(db)
+    # Watched: a check of it runs. One the admin switched off watches nothing; one a timed
+    # or wide skip holds still watches it, or each window would turn its instance into a
+    # finding.
+    skips = load_own_skips(db)
     for check_id, module_id, instance, enabled, is_silent in db.query(
         MonitorCheck.id,
         MonitorCheck.module_id,

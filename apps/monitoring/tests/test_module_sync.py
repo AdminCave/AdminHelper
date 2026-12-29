@@ -44,7 +44,7 @@ from app.module_sync import (
 )
 from app.server_cleanup import cleanup_server
 
-from ._helpers import standing_skip
+from ._helpers import server_skip, standing_skip
 
 # Far from the real clock: nothing here may depend on today.
 NOW = datetime(2020, 1, 1, 12, 0)
@@ -757,6 +757,18 @@ def test_a_dropped_check_the_admin_switched_off_does_not_reopen(db, actions, off
 
     assert sync_catalog(db, catalog=WITHOUT_BROKER) == 0
     assert (finding.status, finding.catalog_version) == ("adopted", WITHOUT_BROKER.version)
+
+
+def test_a_catalog_update_reopens_a_finding_whose_check_an_exception_holds(db, actions):
+    # R-1903: the version moves with the first sync, so one that ran during a window and
+    # took the held check for a switched-off one would never offer the update again.
+    finding = _adopted(db, actions)
+    db.add(server_skip(finding.server_id))
+    _checks(db, finding)["broker"].skipped_by = "window"
+    db.commit()
+
+    assert sync_catalog(db, catalog=WITHOUT_BROKER) == 1
+    assert (finding.kind, finding.status) == ("changed", "open")
 
 
 @pytest.mark.parametrize(

@@ -31,7 +31,7 @@ from app.catalog.model import Alternative, Check, Module, Rule, rule_problems
 from app.check_configs import CENTRAL_SENSORS, CentralConfig, ProbeConfig
 from app.core.time import iso_utc, utcnow_naive
 from app.discovery import MAX_CONTAINER_PORTS, image_matches, image_repo, image_tag
-from app.exception_scope import check_runs, load_skips
+from app.exception_scope import check_runs, load_own_skips
 from app.models import (
     MonitorCheck,
     MonitorDiscovery,
@@ -899,7 +899,9 @@ def sync_catalog(db: Session, *, catalog: Catalog | None = None) -> int:
         )
         .all()
     )
-    skips = load_skips(db)
+    # A check a timed or wide skip holds counts as running: the finding takes the version
+    # below either way, so an update seen in a window would never be offered.
+    skips = load_own_skips(db)
 
     def running(row: MonitorCheck) -> bool:
         return row.enabled is True and row.id not in skips

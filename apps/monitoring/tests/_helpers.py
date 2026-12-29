@@ -126,6 +126,21 @@ def standing_skip(check_id, *, id=None):
     )
 
 
+def server_skip(server_id, *, id="window", **duration):
+    """A skip of every check of one server (R-1903), permanent unless `duration` names
+    another; it holds a check through the check's mark (skipped_by), set by the sync."""
+    from app.models import MonitorException
+
+    return MonitorException(
+        id=id,
+        scope_kind="server",
+        server_id=server_id,
+        effect="skip",
+        origin="api",
+        **{"duration_kind": "permanent", **duration},
+    )
+
+
 def no_rating(check_id, pattern, *, kind, id, ended=False):
     """A no_rating exception on the objects of one check whose name matches `pattern`, as
     the API stores it (R-1637); an ended one no longer applies."""

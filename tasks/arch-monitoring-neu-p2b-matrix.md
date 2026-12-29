@@ -31,13 +31,15 @@ Regeln für den Bau:
 - Alembic-Kopf: vor jedem Push `origin/main` hereinmergen; wer als Zweiter auf `e7a9c1d3f5b8` aufsetzt, hängt um.
 - Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
 
-### T1 — Migration und Marke `skipped_by`: `runs` kennt zeitliche und breite Skips (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/a9c1e3d5f7b0_exception_matrix.py, apps/monitoring/app/models.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/discovery.py, apps/monitoring/app/module_sync.py, apps/monitoring/tests/test_migrations_smoke.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_discovery_match.py, apps/monitoring/tests/test_module_sync.py
+### T1 — Migration und Marke `skipped_by`: `runs` kennt zeitliche und breite Skips (R-1903)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/a9c1e3d5f7b0_exception_matrix.py, apps/monitoring/app/models.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/discovery.py, apps/monitoring/app/module_sync.py, apps/monitoring/tests/test_migrations_smoke.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_discovery_match.py, apps/monitoring/tests/test_module_sync.py, apps/monitoring/tests/_helpers.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 24 test-skips (-- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_exception_scope.py tests/test_discovery_match.py tests/test_scheduler.py tests/test_module_sync.py tests/test_template_sync.py tests/test_objects_api.py tests/test_module_boundaries.py) @109a087dc 2026-12-29T10:20:59+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T1.verdict.json)
 Änderung:
 - Migration mit `monitor_checks.skipped_by` und `monitor_states.reporting`, beide `nullable`. Der Downgrade löscht erst
   die Ausnahmen, die die Fassung davor nicht kennt, dann die Spalten.
-- `runs` und `skipped` nehmen die Marke neben dem dauerhaften Skip am Check; `check_runs` wertet zeitliche und breite
-  Skips live aus. Die Matrix lässt solche Ausnahmen noch nicht zu: Verhalten unverändert.
+- `runs`, `skipped` und `check_runs` nehmen die Marke neben dem dauerhaften Skip am Check. Noch setzt sie niemand:
+  Verhalten unverändert.
 - `load_skips` zerfällt in „hält gerade an“ und „eigener dauerhafter Skip“; Modul-Erkennung und `sync_catalog` nehmen
   den zweiten.
 - Tests: Upgrade leer, Downgrade löscht genau die neuen Formen; ein Check mit Marke läuft in keinem SQL-Leser; ein
@@ -46,12 +48,13 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_
 Doku: → T9
 
 ### T2 — Kein Ergebnis und keine Meldung eines Checks, der nicht mehr läuft (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_alert_bundle.py
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_alert_bundle.py
 Änderung:
 - Zuerst rot: Ein Lauf ist unterwegs, der Check wird ausgeschaltet, das Ergebnis `critical` kommt danach. Heute wird es
   geschrieben und die Glocke zeigt den Alarm.
+- `runs_now` wertet dazu die aktiven zeitlichen und breiten Skips live aus.
 - `_load_run`, `_apply_locked` (unter der Sperre), `_evaluate_push_check` (nach `_locked_state`), `_claim_transition` und
-  die Auswahl der Sammelmeldung fragen `check_runs` und verwerfen sonst.
+  die Auswahl der Sammelmeldung fragen `runs_now` und verwerfen sonst.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine_context.py tests/test_agent_report.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alerter_dispatch.py tests/test_alert_bundle.py tests/test_checks_crud.py tests/test_module_boundaries.py
 Doku: → T9
 Abhängt von: T1
@@ -161,3 +164,6 @@ Abhängt von: T8
 - 2026-12-29 (Plan): Entwurf vom `advisor` geprüft und umgebaut. Check-weites „nicht bewerten“ ist Anzeige statt
   umgeschriebener Zustand; zeitliche und breite Skips behalten Fehlerzähler und letzten Lauf; Lauf, Ergebnis und Meldung
   prüfen live, ob der Check noch läuft.
+- 2026-12-29 (T1): `check_runs` folgt der Marke wie `runs`, die Live-Prüfung ist eine eigene Funktion (`runs_now`, T2).
+  Entschiede `check_runs` live, bekäme ein im Fenster angelegter Check keinen Job, und endete das Fenster vor dem ersten
+  Abgleich, liefe er bis zum Neustart nicht.
