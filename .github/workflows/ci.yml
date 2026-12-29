@@ -1555,13 +1555,13 @@ jobs:
         # It reaches the module proxy: an outage exits 75 and reddens the job rather
         # than passing a check that never ran — `gh run rerun --failed`, not a fix.
         run: bash scripts/dev/toolchain-lockstep.sh
-      - name: MINISIGN_PUBKEY in lockstep (install.sh vs update.sh)
+      - name: MINISIGN_PUBKEY in lockstep (install.sh, update.sh, agent-install.sh)
         run: |
-          ins=$(grep -m1 '^MINISIGN_PUBKEY=' scripts/install.sh | cut -d'"' -f2)
-          upd=$(grep -m1 '^MINISIGN_PUBKEY=' scripts/update.sh | cut -d'"' -f2)
-          echo "install.sh=$ins update.sh=$upd"
-          test -n "$ins" && test "$ins" = "$upd" || {
-            echo "::error::MINISIGN_PUBKEY drift (install=$ins, update=$upd) — a key rotation must touch both, else updates verify against the old key and break on every existing install"; exit 1; }
+          pin() { grep -m1 '^MINISIGN_PUBKEY=' "$1" | cut -d'"' -f2 || true; }
+          ins=$(pin scripts/install.sh) upd=$(pin scripts/update.sh) agt=$(pin scripts/agent-install.sh)
+          echo "install.sh=$ins update.sh=$upd agent-install.sh=$agt"
+          test -n "$ins" && test "$ins" = "$upd" && test "$ins" = "$agt" || {
+            echo "::error::MINISIGN_PUBKEY drift (install=$ins, update=$upd, agent-install=$agt) — a key rotation must touch all three, else installs and updates verify against the old key and break"; exit 1; }
 
   openapi-compat:
     name: OpenAPI breaking changes (oasdiff)

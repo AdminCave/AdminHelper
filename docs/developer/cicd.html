@@ -633,7 +633,8 @@ Ein Release-Image <code>X.Y.Z</code> wird gegen genau die Identit&auml;t gepr&uu
 #    (eine Zeile, paste-sicher — ein roher mehrzeiliger Key wird sonst verstuemmelt):
 #    base64 -w0 minisign.key | gh secret set MINISIGN_SECRET_KEY --env release
 # 2) Public Key (die "RW…"-Zeile aus minisign.pub) in
-#    MINISIGN_PUBKEY in scripts/install.sh UND scripts/update.sh pinnen,
+#    MINISIGN_PUBKEY in scripts/install.sh, scripts/update.sh UND
+#    scripts/agent-install.sh pinnen (ci.yml prueft den Gleichstand),
 #    und in ReleasePublicKeys in apps/agent/internal/selfupdate/minisign.go
 #    den Eintrag ERSETZEN, nicht anhaengen: sonst nehmen die Agents eines
 #    Forks weiter Releases mit dem Upstream-Schluessel an
