@@ -1,5 +1,5 @@
 # Test-Lücken im Monitoring (klein-tests-monitoring-11) — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-monitoring-11 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-monitoring-11 · Review: pro Task
 Spec: docs/features/klein-tests-monitoring-11.md (Roadmap R-2239, R-2251, R-2253, R-2293, R-2393)
 Heavy: none — nur Testcode des Monitoring-Dienstes
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
