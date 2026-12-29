@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
-### T2 — diagnostics_test liest auch `environment:` der Compose-Secrets (R-2657)  [ ]
+### T2 — diagnostics_test liest auch `environment:` der Compose-Secrets (R-2657)  [x]
 Komponente: scripts · Dateien: scripts/tests/diagnostics_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- diagnostics_test) @ee64224bc 2026-12-29T21:36:36+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die Namensliste aus docker-compose.yml nimmt auch `environment: NAME` mit Geheimnis-Muster auf.
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (nur Test)
