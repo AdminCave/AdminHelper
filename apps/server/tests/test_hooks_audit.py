@@ -200,3 +200,21 @@ def test_reads_are_not_audited(test_client, db_session, admin_user):
     assert test_client.get(f"/api/hooks/{hook['id']}", headers=h).status_code == 200
 
     assert db_session.query(AuditLog).count() == before
+
+
+def test_webhook_trigger_is_not_audited(test_client, db_session, admin_user, monkeypatch):
+    # The trigger is the machine's call with the hook's token, not an admin's write.
+    hook = _create(test_client, _headers(test_client))
+    monkeypatch.setattr(
+        hooks_router, "run_hook_script", lambda *a, **kw: {"success": True, "output": ""}
+    )
+    before = db_session.query(AuditLog).count()
+
+    for url, headers in (
+        (f"/api/hooks/trigger/{hook['token']}", {}),
+        ("/api/hooks/trigger", {"X-Hook-Token": hook["token"]}),
+    ):
+        res = test_client.post(url, json={}, headers=headers)
+        assert res.status_code == 200, res.text
+
+    assert db_session.query(AuditLog).count() == before

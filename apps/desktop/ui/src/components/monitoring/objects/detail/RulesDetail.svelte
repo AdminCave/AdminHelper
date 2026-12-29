@@ -38,11 +38,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     rows: readonly RuleRow[];
     /** The keys of the rules an exception keeps out of the rating. */
     excepted: ReadonlySet<string | null>;
+    /** The keys of the rules an exception rates but does not report. */
+    muted: ReadonlySet<string | null>;
     /** state.details of the check. */
     details: unknown;
   }
 
-  let { object, check, rows, excepted, details }: Props = $props();
+  let { object, check, rows, excepted, muted, details }: Props = $props();
 
   const ORIGIN_KEY: Record<Origin, string> = {
     catalog: 'monitoring.objects.rule.origin.catalog',
@@ -65,6 +67,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const look = (s: string) => STATUS_ORDER[statusRank(s)];
 
   const probe = $derived(probeDetails(details));
+  // An exception of the whole check: the service shows none of it as rated.
+  const unrated = $derived(object.exception?.effect === 'no_rating');
   const firing = $derived(new Set(probe?.firing));
   const resting = $derived(new Set(probe?.resting?.map((r) => r.key)));
   // A run without a rating keeps "firing" of the one before it, so nothing may be read from it.
@@ -87,7 +91,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function stateOf({ rule, origin }: RuleRow): RuleState {
     const key = ruleKey(rule);
-    if (origin === 'off' || excepted.has(key)) return 'unrated';
+    if (origin === 'off' || unrated || excepted.has(key)) return 'unrated';
     if (!rated) return 'unknown';
     const { unless } = rule;
     if (resting.has(key) || (unless && probe?.values?.[unless.field] === unless.value))
@@ -107,11 +111,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <tbody>
     {#each rows as r, i (i)}
       {@const out = excepted.has(ruleKey(r.rule))}
+      {@const silent = muted.has(ruleKey(r.rule))}
       {@const state = stateOf(r)}
       <tr
         class:off={r.origin === 'off'}
         data-origin={r.origin}
         data-excepted={out || undefined}
+        data-muted={silent || undefined}
         data-state={state}
       >
         <td class="mono">{ruleText($t, r.rule)}</td>
@@ -126,6 +132,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <td class="origin">
           {$t(ORIGIN_KEY[r.origin])}
           {#if out}<Badge>{$t('monitoring.objects.rule.excepted')}</Badge>{/if}
+          {#if silent}<Badge>{$t('monitoring.objects.rule.muted')}</Badge>{/if}
         </td>
       </tr>
     {/each}

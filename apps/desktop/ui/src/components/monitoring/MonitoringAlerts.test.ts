@@ -68,7 +68,7 @@ function setAlertsList(alerts: { loaded: boolean; error: string | null }): void 
   }));
 }
 
-type ModalProps = { open: boolean; editing: { id: string } | null };
+type ModalProps = { editing: { id: string } | null };
 const modalProps = (): ModalProps => h.modal.mock.calls.at(-1)?.[1] as ModalProps;
 
 describe('MonitoringAlerts (R-1064)', () => {
@@ -107,9 +107,8 @@ describe('MonitoringAlerts (R-1064)', () => {
   it('"+ Alert" opens an empty rule, edit opens the rule', async () => {
     const { container } = render(MonitoringAlerts);
     await tick();
-    expect(modalProps().open).toBe(false);
+    expect(h.modal).not.toHaveBeenCalled();
     await fireEvent.click(container.querySelector('[data-action="alert-new"]') as HTMLElement);
-    expect(modalProps().open).toBe(true);
     expect(modalProps().editing).toBeNull();
     await fireEvent.click(screen.getAllByRole('button', { name: 'Bearbeiten' })[0]);
     expect(modalProps().editing?.id).toBe('r1');

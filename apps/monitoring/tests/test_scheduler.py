@@ -376,6 +376,7 @@ _SYSTEM_JOBS = (
     sched.schedule_tag_sync,
     sched.schedule_agent_alert_bundle,
     sched.schedule_bell_catch_up,
+    sched.schedule_exception_sync,
 )
 
 

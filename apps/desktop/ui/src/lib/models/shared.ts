@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { tNow } from '$lib/i18n';
+import { integerIn } from './portInterval';
+
 /** Result of a form/model validation: ok, plus an optional message when not ok. */
 export interface ValidationResult {
   ok: boolean;
@@ -20,4 +23,17 @@ export function parseTags(raw: string): string[] {
         .filter((tag) => tag.length > 0),
     ),
   ];
+}
+
+export interface NumberRange {
+  min: number;
+  max?: number;
+}
+
+/** Why a number field cannot be saved; an emptied one is null. */
+export function numberError(v: number | null, { min, max }: NumberRange): string | undefined {
+  if (integerIn(v, min, max ?? Infinity)) return undefined;
+  return max === undefined
+    ? tNow('validation.number.min', { min })
+    : tNow('validation.number.range', { min, max });
 }

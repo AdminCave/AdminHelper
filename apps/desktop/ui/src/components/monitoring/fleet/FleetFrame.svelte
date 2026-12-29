@@ -132,13 +132,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <ExceptionDialog anchor={excepted} onClose={() => (excepted = null)} />
 {/if}
 
-<MonitorCheckModal
-  open={$checkEditor.open}
-  target={$checkEditor.target}
-  serverId={$checkEditor.serverId}
-  onClose={closeCheckEditor}
-  onSaved={() => void loadMonitoring()}
-/>
+{#if $checkEditor.open}
+  <MonitorCheckModal
+    target={$checkEditor.target}
+    serverId={$checkEditor.serverId}
+    onClose={closeCheckEditor}
+    onSaved={() => void loadMonitoring()}
+  />
+{/if}
 
 {#if opened}
   {#key selected}

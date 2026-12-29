@@ -28,5 +28,6 @@ export GIT_INDEX_FILE="$TMP/index"
 
 git -C "$WT" read-tree HEAD
 # --ignore-missing is not needed: -A records a deleted path as deleted.
-git -C "$WT" add -A -- "${@:-.}"
+# Literal: a `*` or `:(…)` in a path must not bring in files nobody named.
+git -C "$WT" --literal-pathspecs add -A -- "${@:-.}"
 git -C "$WT" write-tree

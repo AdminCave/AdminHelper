@@ -41,7 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     type HiddenGroup,
   } from '$lib/models/monitorExceptions';
   import { ruleKey, ruleText } from '$lib/models/monitorObjects';
-  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+  import { loadMonitoring, monitoring, monitoringServers } from '$lib/stores/monitoring';
   import { CENTER_PAGE, unmuteIncident, unmuteServer } from '$lib/stores/notifications';
   import { currentSession } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
@@ -307,6 +307,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const session = currentSession();
       if (!session) return;
       await monitoringApi.endException(session, e.id);
+      // The checks it held run again; the objects load with the page that shows them.
+      void loadMonitoring();
       showStatus($t('monitoring.exceptions.saved.ended'));
       await loadExceptions();
     });

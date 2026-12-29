@@ -36,9 +36,11 @@ vi.mock('$lib/stores/session', async () => {
   };
 });
 const h = vi.hoisted(() => ({
+  confirmDialog: vi.fn(async (_message: string, _opts?: { confirmLabel?: string }) => false),
   refreshNow: vi.fn(),
   refreshResult: (): Promise<void> => Promise.resolve(),
 }));
+vi.mock('../ui/ConfirmDialog.svelte', () => ({ confirmDialog: h.confirmDialog }));
 vi.mock('$lib/stores/tunnel', () => ({
   // A plain function around the spy: vi.fn handles every promise it returns itself (it
   // records how it settled), which would hide a rejection the dialog leaves unhandled.
@@ -82,7 +84,7 @@ function openModal(props: Record<string, unknown> = {}) {
   const onClose = vi.fn();
   const onSaved = vi.fn();
   const utils = render(TunnelModal, {
-    props: { open: true, editing: null, server: SERVER, configs, onClose, onSaved, ...props },
+    props: { editing: null, server: SERVER, configs, onClose, onSaved, ...props },
   });
   return { ...utils, onClose, onSaved };
 }
@@ -281,7 +283,7 @@ describe('TunnelModal hands a saved change to the tunnel', () => {
       async run() {
         const m = openModal({ editing: stored });
         await tick();
-        await fireEvent.click(deleteBtn(m.container)); // first click asks to confirm
+        h.confirmDialog.mockResolvedValueOnce(true);
         await fireEvent.click(deleteBtn(m.container));
         await tick();
         return m;

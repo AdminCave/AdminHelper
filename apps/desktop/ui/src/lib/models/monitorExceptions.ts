@@ -2,14 +2,15 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What the exception dialog offers and sends (R-1885, R-1826, R-1535; docs/features/
-// arch-monitoring-neu-p2b.md, matrix, and arch-monitoring-neu-p2c.md, cluster): the scopes and
+// What the exception dialog offers and sends (R-1885, R-1826, R-1535, R-1903; docs/features/
+// arch-monitoring-neu-p2b-matrix.md, and arch-monitoring-neu-p2c.md, cluster): the scopes and
 // effects the monitoring service takes, which objects an exception takes in (as count_affected in
 // app/exception_scope.py counts them), the window of a weekly exception and the state a draft
 // would have. The server decides: this only keeps the dialog from offering what it refuses and
 // previews what it will say.
 
 import type {
+  MonitorCheck,
   MonitorException,
   MonitorExceptionEffect,
   MonitorExceptionInput,
@@ -19,7 +20,6 @@ import type {
   MonitorObject,
 } from '$lib/api/types';
 import type { TranslateFn } from '$lib/i18n';
-import { parseServerTime } from '$lib/utils/timestamp';
 
 /** "Only for me" is no monitoring exception: the desktop saves it as a hub server mute. */
 export type DialogEffect = MonitorExceptionEffect | 'mute_me';
@@ -39,15 +39,22 @@ export const SCOPES: readonly MonitorExceptionScope[] = [
 
 /** The effects each scope takes (schemas.EFFECT_SCOPES), the gentler one first. */
 export const SCOPE_EFFECTS: Readonly<Record<MonitorExceptionScope, readonly DialogEffect[]>> = {
-  object: ['no_rating'],
+  object: ['no_notify', 'no_rating', 'skip'],
   cluster: ['no_rating'],
-  rule: ['no_rating'],
-  check: ['no_notify', 'skip'],
-  check_type: ['no_notify'],
-  server: ['no_notify', 'mute_me'],
-  tag: ['no_notify'],
+  rule: ['no_notify', 'no_rating'],
+  check: ['no_notify', 'no_rating', 'skip'],
+  check_type: ['no_notify', 'no_rating', 'skip'],
+  server: ['no_notify', 'no_rating', 'skip', 'mute_me'],
+  tag: ['no_notify', 'no_rating', 'skip'],
   all: ['no_notify'],
 };
+
+/** The effect a scope starts with: a part of a check is taken out of the rating, a whole
+ *  check or more is only silent until the user says otherwise. */
+export function defaultEffect(scope: MonitorExceptionScope): DialogEffect {
+  return PART_SCOPES.includes(scope) ? 'no_rating' : 'no_notify';
+}
+const PART_SCOPES: readonly MonitorExceptionScope[] = ['object', 'cluster', 'rule'];
 
 /** The scopes a condition may hang on: those with a server of their own (ADR 0004 §15). */
 export const CONDITION_SCOPES: readonly MonitorExceptionScope[] = [
@@ -186,25 +193,75 @@ export function covers(target: ScopeTarget, o: MonitorObject, ctx: CoverContext)
         clusterOf(o) === target.scopeValue &&
         matchesPattern(target, o)
       );
+    default:
+      return coversCheck(target, o.checkId, o.serverId, ctx);
+  }
+}
+
+/** The scopes that take in a check as a whole. */
+function coversCheck(
+  target: ScopeTarget,
+  checkId: string,
+  serverId: string | null,
+  ctx: CoverContext,
+): boolean {
+  const tagged = (tag: string) => serverId !== null && ctx.tags(serverId).includes(tag);
+  switch (target.scopeKind) {
     case 'rule':
     case 'check':
-      return o.checkId === target.scopeValue;
+      return checkId === target.scopeValue;
     case 'check_type':
       return (
-        ctx.checkType(o.checkId) === target.scopeValue &&
-        (target.tag === null || (o.serverId !== null && ctx.tags(o.serverId).includes(target.tag)))
+        ctx.checkType(checkId) === target.scopeValue && (target.tag === null || tagged(target.tag))
       );
     case 'server':
-      return o.serverId === target.scopeValue;
+      return serverId === target.scopeValue;
     case 'tag':
-      return (
-        o.serverId !== null &&
-        target.scopeValue !== null &&
-        ctx.tags(o.serverId).includes(target.scopeValue)
-      );
+      return target.scopeValue !== null && tagged(target.scopeValue);
     case 'all':
       return true;
+    default:
+      return false;
   }
+}
+
+/** What holds a check, for its text. */
+export type CheckHolder = { scopeKind: MonitorExceptionScope; reason: string | null };
+
+/** The exception that keeps a check from running and that its switch does not end, the
+ *  narrowest first: one with a duration, or of a check type, a server or a tag. The switch ends
+ *  the check's own permanent skip only, under any other the service refuses it (409). `object`,
+ *  one of the check, names it where `exceptions` is not loaded or the tags here are behind. */
+export function holderOf(
+  check: Pick<MonitorCheck, 'id' | 'serverId' | 'enabled'>,
+  object: MonitorObject | undefined,
+  exceptions: readonly MonitorException[],
+  ctx: CoverContext,
+): CheckHolder | null {
+  if (check.enabled !== false) return null;
+  const holding = exceptions.filter(
+    (e) =>
+      e.effect === 'skip' &&
+      e.state === 'active' &&
+      e.scopeKind !== 'object' &&
+      !(e.scopeKind === 'check' && e.durationKind === 'permanent') &&
+      coversCheck(e, check.id, check.serverId ?? null, ctx),
+  );
+  if (holding.length > 0) {
+    const rank = (e: MonitorException) => SCOPES.indexOf(e.scopeKind);
+    return holding.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+  }
+  const named = object?.exception;
+  if (named?.source !== 'exception' || named.effect !== 'skip' || !named.scopeKind) return null;
+  if (named.scopeKind === 'object' || named.scopeKind === 'check') return null;
+  return { scopeKind: named.scopeKind, reason: named.reason };
+}
+
+export function holderText(t: TranslateFn, holder: CheckHolder): string {
+  const text = t('monitoring.check.stoppedBy', { scope: scopeText(t, holder.scopeKind) });
+  return holder.reason
+    ? `${text} ${t('monitoring.check.stoppedReason', { reason: holder.reason })}`
+    : text;
 }
 
 /** The keys (check and object) of the present objects the exception takes in; count_affected
@@ -478,28 +535,4 @@ export function objectsText(t: TranslateFn, n: number): string {
   return t(n === 1 ? 'monitoring.exceptions.objects.one' : 'monitoring.exceptions.objects.many', {
     n,
   });
-}
-
-/** The zone of this computer, for a new weekly window. */
-export function clientTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
-
-// The API speaks UTC ISO, a datetime-local input the wall clock of this computer.
-export function utcIsoToLocalInput(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = parseServerTime(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function localInputToUtcIso(v: string): string {
-  if (!v) return '';
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }

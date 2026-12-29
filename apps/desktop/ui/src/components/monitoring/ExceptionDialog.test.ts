@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   endException: vi.fn(),
   muteServer: vi.fn(),
   reloadObjects: vi.fn(),
+  loadMonitoring: vi.fn(),
   showStatus: vi.fn(),
   confirmDialog: vi.fn(),
   session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
@@ -51,7 +52,11 @@ vi.mock('$lib/stores/monitoring', async () => {
     servers: [],
   });
   h.stores.monitoring = monitoring;
-  return { monitoring, monitoringServers: derived(monitoring, (s) => s.servers) };
+  return {
+    monitoring,
+    monitoringServers: derived(monitoring, (s) => s.servers),
+    loadMonitoring: h.loadMonitoring,
+  };
 });
 vi.mock('$lib/stores/monitorObjects', async () => {
   const { writable } = await import('svelte/store');
@@ -136,6 +141,7 @@ const SERVERS = [
   { id: 's2', name: 'web1', hostname: 'web1.example.org', tags: ['web'] },
 ];
 const RULES = [{ key: 'used_pct.warning', text: 'used_pct ≥ 85' }];
+const ALL_EFFECTS = ['bewerten, nicht melden', 'prüfen, nicht bewerten', 'nicht prüfen'];
 
 function exception(over: Partial<MonitorException>): MonitorException {
   return {
@@ -332,7 +338,11 @@ describe('ExceptionDialog', () => {
         checked: false,
       },
     ]);
-    expect(labels('Wirkung')).toEqual(['prüfen, nicht bewerten']);
+    expect(choices('Wirkung').map((c) => [c.label, c.checked])).toEqual([
+      ['bewerten, nicht melden', false],
+      ['prüfen, nicht bewerten', true],
+      ['nicht prüfen', false],
+    ]);
     expect(labels('Dauer')).toEqual(['dauerhaft', 'bis', 'wiederkehrend']);
     expect(preview()).toBe('betrifft 1 Objekt, gilt sofort');
 
@@ -395,27 +405,68 @@ describe('ExceptionDialog', () => {
     open(obj({ checkId: 'c-http', checkName: 'Web', serverId: null, kind: 'http', name: 'web' }));
     expect(labels('Geltung')).toEqual(['Check Web', 'Alle Checks http']);
     expect(choices('Geltung')[0].checked).toBe(true);
-    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden', 'nicht prüfen']);
+    expect(labels('Wirkung')).toEqual(ALL_EFFECTS);
   });
 
-  it('lists per scope the effects it takes; a skip is permanent, neither it nor a wide scope takes a condition', async () => {
-    open();
-    await pick('Geltung', 'Check Platten');
-    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden', 'nicht prüfen']);
-    expect(screen.getByLabelText(CONDITION)).toBeTruthy();
+  it.each([
+    ['Dieses Objekt', ALL_EFFECTS, 'prüfen, nicht bewerten', true],
+    ['Eine Regel dieses Objekts', ALL_EFFECTS.slice(0, 2), 'prüfen, nicht bewerten', true],
+    ['Check Platten', ALL_EFFECTS, 'bewerten, nicht melden', true],
+    ['Alle Checks disk', ALL_EFFECTS, 'bewerten, nicht melden', false],
+    ['Server db1', [...ALL_EFFECTS, 'nur für mich still'], 'bewerten, nicht melden', true],
+    ['Ein Tag des Servers', ALL_EFFECTS, 'bewerten, nicht melden', false],
+  ])(
+    '%s: its effects, its own start, every duration, a condition unless it is a skip or wide',
+    async (scope, effects, start, conditional) => {
+      open(VAR, { rules: RULES });
+      await pick('Geltung', scope);
+      expect(labels('Wirkung')).toEqual(effects);
+      expect(choices('Wirkung').find((c) => c.checked)?.label).toBe(start);
+      for (const effect of effects) {
+        await pick('Wirkung', effect);
+        const mine = effect === 'nur für mich still';
+        expect(labels('Dauer')).toEqual(mine ? ['bis'] : ['dauerhaft', 'bis', 'wiederkehrend']);
+        expect(!!screen.queryByLabelText(CONDITION)).toBe(
+          conditional && !mine && effect !== 'nicht prüfen',
+        );
+      }
+    },
+  );
+
+  it('takes a picked effect along to a scope that has it, and starts anew where it has not', async () => {
+    open(VAR, { rules: RULES });
     await pick('Wirkung', 'nicht prüfen');
-    expect(labels('Dauer')).toEqual(['dauerhaft']);
-    expect(screen.queryByLabelText(CONDITION)).toBeNull();
-    // The server scope does not take a skip: the dialog falls back to its first effect.
     await pick('Geltung', 'Server db1');
-    expect(choices('Wirkung')).toEqual([
-      expect.objectContaining({ label: 'bewerten, nicht melden', checked: true }),
-      expect.objectContaining({ label: 'nur für mich still', checked: false }),
-    ]);
-    expect(labels('Dauer')).toEqual(['dauerhaft', 'bis', 'wiederkehrend']);
-    await pick('Geltung', 'Alle Checks disk');
-    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden']);
-    expect(screen.queryByLabelText(CONDITION)).toBeNull();
+    expect(choices('Wirkung').find((c) => c.checked)?.label).toBe('nicht prüfen');
+    // A rule is never skipped.
+    await pick('Geltung', 'Eine Regel dieses Objekts');
+    expect(choices('Wirkung').find((c) => c.checked)?.label).toBe('prüfen, nicht bewerten');
+  });
+
+  it('skips a server every night, without a condition or a binding', async () => {
+    open();
+    await fireEvent.click(screen.getByLabelText(BIND));
+    await fireEvent.click(screen.getByLabelText(CONDITION));
+    await pick('Geltung', 'Server db1');
+    await pick('Wirkung', 'nicht prüfen');
+    await fireEvent.click(screen.getByRole('radio', { name: 'wiederkehrend' }));
+    await fireEvent.click(screen.getByLabelText('Mo'));
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(h.createException).toHaveBeenCalledTimes(1));
+    expect(h.createException.mock.calls[0][1]).toMatchObject({
+      scope_kind: 'server',
+      scope_value: 's1',
+      effect: 'skip',
+      duration_kind: 'weekly',
+      weekdays: [0],
+      start_time: '22:00',
+      duration_minutes: 240,
+      object_kind: null,
+      object_pattern: null,
+      bound_metric: null,
+      condition: null,
+    });
   });
 
   it('binds to the worst rated metric at first, as a row shows it, not to the first one', async () => {
@@ -474,6 +525,8 @@ describe('ExceptionDialog', () => {
     });
     expect(h.showStatus).toHaveBeenCalledWith('Ausnahme angelegt.');
     expect(h.reloadObjects).toHaveBeenCalledTimes(1);
+    // The switch flips a check: with an old state it would do the opposite of what it says.
+    expect(h.loadMonitoring).toHaveBeenCalledTimes(1);
   });
 
   it('binds no kind the service does not bind, and no scope but the object', async () => {
@@ -561,6 +614,7 @@ describe('ExceptionDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(h.showStatus).not.toHaveBeenCalled();
     expect(h.reloadObjects).not.toHaveBeenCalled();
+    expect(h.loadMonitoring).not.toHaveBeenCalled();
     // Back to the form, the error stays until the next try.
     await fireEvent.click(button('Zurück'));
     expect(document.querySelector('.error')).not.toBeNull();
@@ -581,12 +635,14 @@ describe('ExceptionDialog', () => {
     const { onClose } = open(VAR, { existing: exception({}), rules: RULES });
     expect(screen.getByRole('dialog', { name: 'Ausnahme ändern' })).toBeTruthy();
     expect(labels('Geltung')).toEqual([
+      'Dieses Objekt',
+      'Eine Regel dieses Objekts',
       'Check Platten',
       'Alle Checks disk',
       'Server db1',
       'Ein Tag des Servers',
     ]);
-    expect(choices('Geltung')[0].checked).toBe(true);
+    expect(choices('Geltung')[2].checked).toBe(true);
     expect(labels('Wirkung')).toEqual(['bewerten, nicht melden']);
     expect((screen.getByLabelText('Grund') as HTMLInputElement).value).toBe('Umzug');
     await pick('Geltung', 'Server db1');
@@ -609,6 +665,32 @@ describe('ExceptionDialog', () => {
     expect(h.showStatus).toHaveBeenCalledWith('Ausnahme geändert.');
   });
 
+  it.each([
+    [
+      'no_rating',
+      'check',
+      'c-mount',
+      ['Dieses Objekt', 'Eine Regel dieses Objekts', 'Check Platten'],
+    ],
+    ['skip', 'check', 'c-mount', ['Dieses Objekt', 'Check Platten']],
+    ['skip', 'server', 's1', ['Server db1']],
+    ['no_rating', 'check_type', 'disk', ['Alle Checks disk']],
+    ['skip', 'tag', 'db', ['Ein Tag des Servers']],
+  ] as const)(
+    'a %s on a %s keeps what it names, as the service asks',
+    (effect, scopeKind, scopeValue, scopes) => {
+      h.stores.monitoring?.set({
+        checks: CHECKS,
+        servers: [{ ...SERVERS[0], tags: ['db', 'web'] }, SERVERS[1]],
+      });
+      open(VAR, { existing: exception({ effect, scopeKind, scopeValue }), rules: RULES });
+      expect(labels('Geltung')).toEqual(scopes);
+      if (scopeKind !== 'tag') return;
+      const tags = within(screen.getByLabelText('Tag')).getAllByRole('option');
+      expect(tags.map((o) => o.textContent?.trim())).toEqual(['db']);
+    },
+  );
+
   it('keeps the start and the bound value of the exception it changes', async () => {
     const existing = exception({
       scopeKind: 'object',
@@ -622,7 +704,7 @@ describe('ExceptionDialog', () => {
       boundValue: 88,
     });
     open(VAR, { existing });
-    expect(labels('Geltung')).toEqual(['Dieses Objekt']);
+    expect(labels('Geltung')).toEqual(['Dieses Objekt', 'Check Platten']);
     expect((screen.getByLabelText(BIND) as HTMLInputElement).checked).toBe(true);
     await fireEvent.click(button('Weiter'));
     await fireEvent.click(button('Speichern'));
@@ -666,6 +748,7 @@ describe('ExceptionDialog', () => {
     expect(h.endException).toHaveBeenCalledWith(h.session, 'e1');
     expect(h.showStatus).toHaveBeenCalledWith('Ausnahme aufgehoben.');
     expect(h.reloadObjects).toHaveBeenCalledTimes(1);
+    expect(h.loadMonitoring).toHaveBeenCalledTimes(1);
   });
 
   it('offers no end for a new exception', () => {

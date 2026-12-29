@@ -288,11 +288,15 @@ function label(t: TranslateFn, key: string | undefined, fallback: string): strin
   return text === key ? fallback : text;
 }
 
-/** An exception stopped the object's check: the service sends the object without values, but the
- *  check keeps the details of its last run. An object a setting leaves out carries "skip" too,
- *  and its check runs. */
-export const isSkipped = (o: MonitorObject): boolean =>
+/** An exception keeps the object from being checked: the service sends it without values, but
+ *  the check keeps the details of its last run. An object a setting leaves out carries "skip"
+ *  too, and its check runs. */
+export const isUnchecked = (o: MonitorObject): boolean =>
   o.exception?.source === 'exception' && o.exception.effect === 'skip';
+
+/** The exception stopped the whole check, not the object alone (R-1903). */
+export const isSkipped = (o: MonitorObject): boolean =>
+  isUnchecked(o) && o.exception?.scopeKind !== 'object';
 
 export function statusLabel(t: TranslateFn, status: string): string {
   return label(t, STATUS_KEY.get(status), status);

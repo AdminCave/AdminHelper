@@ -116,9 +116,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   >
 {/if}
 
-{#if admin}
+{#if admin && creating}
   <ServerConnectionModal
-    open={creating}
     target={null}
     {server}
     onClose={() => (creating = false)}

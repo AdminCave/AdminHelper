@@ -17,6 +17,7 @@ import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 const h = vi.hoisted(() => ({
   endException: vi.fn(),
   reloadObjects: vi.fn(),
+  loadMonitoring: vi.fn(),
   openCheckEditor: vi.fn(),
   setTab: vi.fn(),
   confirm: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('$lib/stores/monitoring', async () => {
     monitoring: writable({ checks: [] }),
     openCheckEditor: h.openCheckEditor,
     setTab: h.setTab,
+    loadMonitoring: h.loadMonitoring,
   };
 });
 vi.mock('$lib/stores/monitorObjects', () => ({ reloadObjects: h.reloadObjects }));
@@ -133,6 +135,7 @@ describe('ExceptionButton', () => {
     expect(h.endException).not.toHaveBeenCalled();
     await fireEvent.click(end);
     await waitFor(() => expect(h.reloadObjects).toHaveBeenCalledOnce());
+    expect(h.loadMonitoring).toHaveBeenCalledOnce();
     expect(h.endException).toHaveBeenCalledWith(h.session, 'e1');
     expect(h.status).toHaveBeenCalledWith('Ausnahme aufgehoben.');
   });

@@ -30,7 +30,7 @@ func InstallFrom(agent string) error {
 		return err
 	}
 	return install(installTarget{
-		name: serviceName, displayName: serviceDisplayName, eventSource: logging.EventSource,
+		name: ServiceName, displayName: serviceDisplayName, eventSource: logging.EventSource,
 		dir: dir, self: agent,
 	})
 }
@@ -75,7 +75,7 @@ func Restore() error {
 	if err != nil {
 		return err
 	}
-	return restore(serviceName, dir)
+	return restore(ServiceName, dir)
 }
 
 func restore(serviceName, dir string) error {

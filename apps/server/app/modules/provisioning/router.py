@@ -6,7 +6,7 @@
 
 POST /api/servers/{server_id}/provision/token       — create token (admin)
 GET  /api/servers/{server_id}/provision/tokens      — list active tokens (admin)
-DELETE /api/servers/{server_id}/provision/tokens/{token_id} — revoke a token (admin)
+DELETE /api/servers/{server_id}/provision/tokens/{token_id} — revoke an open token (admin)
 POST /api/servers/{server_id}/provision/activate    — redeem token (X-Provision-Token)
 GET  /api/servers/{server_id}/provision/progress    — provisioning progress (admin, progress.py)
 GET  /api/provisioning/platforms                    — platform catalog (admin, catalog.py)
@@ -175,7 +175,8 @@ def revoke_provision_token(
     _admin=Depends(get_current_admin),
     _scope=Depends(require_scope(SCOPE_ACCESS)),
 ):
-    """Revokes a provision token of the server; it can no longer be redeemed."""
+    """Revokes an open provision token of the server; it can no longer be redeemed.
+    A redeemed one is refused with 409."""
     token = (
         db.query(ProvisionToken)
         .filter(ProvisionToken.id == token_id, ProvisionToken.server_id == server_id)
@@ -184,7 +185,16 @@ def revoke_provision_token(
     if not token:
         raise HTTPException(status_code=404, detail="Provision-Token nicht gefunden")
     label = token.server.name if token.server else None
-    db.delete(token)
+    # Conditional like the redemption in activate_provision: an activation that commits
+    # between the read above and this DELETE wins, and the admin learns that the agent
+    # already holds its keys.
+    revoked = (
+        db.query(ProvisionToken)
+        .filter(ProvisionToken.id == token_id, ProvisionToken.used_at.is_(None))
+        .delete(synchronize_session=False)
+    )
+    if revoked == 0:
+        raise HTTPException(status_code=409, detail="Token wurde bereits eingeloest")
     db.commit()
     audit.record(
         db,

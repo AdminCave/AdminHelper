@@ -2678,6 +2678,25 @@ def test_a_vm_that_vanished_does_not_stop_the_teardown(cfg, api, http, clock, ca
     assert "already gone 3000" in out and "destroyed 3001" in out
 
 
+FORBIDDEN_3000 = '{"message":"Permission check failed (/vms/3000, VM.Audit)"}'
+
+
+def test_a_forbidden_vmid_outside_the_pool_is_gone(cfg, api, http, clock):
+    # PVE asks for the permission before it looks for the VM: a deleted VMID
+    # answers 403, not "does not exist" (R-1860).
+    http.add("GET", "/qemu/3000/status/current", status=403, body=FORBIDDEN_3000)
+    leased(http, (3001, "main", 600))
+    assert vm.fresh_entry(cfg, api, 3000) is None
+
+
+def test_a_forbidden_vm_the_pool_still_lists_names_the_privilege(cfg, api, http, clock):
+    http.add("GET", "/qemu/3000/status/current", status=403, body=FORBIDDEN_3000)
+    leased(http, (3000, "main", 600))
+    with pytest.raises(vm.Infra) as caught:
+        vm.fresh_entry(cfg, api, 3000)
+    assert "VM.Audit missing on /vms/3000" in str(caught.value)
+
+
 def test_a_vanished_vm_does_not_stop_the_sweep(cfg, api, http, clock, capsys):
     http.add(
         "GET",

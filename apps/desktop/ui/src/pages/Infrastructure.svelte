@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     setInfraSearch,
     setSelectedServer,
     openServerEditor,
+    serverEditor,
     activateInfra,
   } from '$lib/stores/infra';
   import { filterServers } from '$lib/models/infra';
@@ -116,7 +117,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 </div>
 
-<ServerModal />
+{#if $serverEditor.open}
+  <ServerModal />
+{/if}
 
 <style>
   .infra-page {

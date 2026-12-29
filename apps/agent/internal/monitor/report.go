@@ -39,6 +39,9 @@ type Report struct {
 	Self          SelfBlock            `json:"self"`
 }
 
+// diskCollector is a seam: the report tests must not read the test machine's disks.
+var diskCollector = collectDisks
+
 // BuildReport collects all metrics and builds the report. Without a report state it measures the CPU
 // with the 1s sample; monitor init's test push neither reads nor writes the state, and runs no probe.
 func BuildReport(serviceNames []string) *Report {
@@ -254,7 +257,7 @@ func collectResources(ctx context.Context, prevCPU *cpuSample, now time.Time) (*
 		LoadAverage:  collectLoad(),
 		SwapAndCPUs:  collectSwapAndCPUCount(),
 		NetTotals:    collectNetwork(),
-		Disks:        collectDisks(),
+		Disks:        diskCollector(),
 		Temperatures: collectTemperatures(),
 	}
 	if underLoad(resources) {

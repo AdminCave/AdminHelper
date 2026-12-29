@@ -102,7 +102,7 @@ export AH_ONLY AH_STRICT
 # override the set in one space-separated line; the effective set is printed with
 # the summary so it can never silently shrink a run to nothing.
 #   lint/unit: ruff · ruff-vm · gofmt · shellcheck · server-pytest
-#              monitoring-pytest · ca-issuer-pytest · go-agent · desktop-cargo
+#              monitoring-pytest · ca-issuer-pytest · schemathesis · go-agent · desktop-cargo
 #              desktop-ui-vitest · desktop-e2e-lint · web-vitest · scripts
 #              vm-pytest · dev-pytest
 #   integration: integration · integration-stack · backup-restore · sse-push
@@ -112,7 +112,7 @@ export AH_ONLY AH_STRICT
 #        (each GUI suite carries its script name as id, underscores and all)
 # Unset AH_REQUIRED + a heavy layer (integration|e2e|all) => the layer's own ids are
 # added to the default set (see AH_HEAVY_* below); a host-given AH_REQUIRED wins as is.
-AH_REQUIRED_DEFAULT="ruff ruff-vm shellcheck server-pytest monitoring-pytest ca-issuer-pytest schemathesis go-agent desktop-cargo desktop-ui-vitest web-vitest scripts vm-pytest dev-pytest"
+AH_REQUIRED_DEFAULT="ruff ruff-vm gofmt shellcheck server-pytest monitoring-pytest ca-issuer-pytest schemathesis go-agent desktop-cargo desktop-ui-vitest desktop-e2e-lint web-vitest scripts vm-pytest dev-pytest"
 # Named by the host or derived here? Only an unset (or empty — iter.sh does
 # not forward an empty value either) AH_REQUIRED gets the heavy step ids added
 # below; a host that names its set keeps exactly that set.
@@ -747,7 +747,7 @@ layer_lint() {
 
   if ! only agent; then skip gofmt "gofmt (agent)" "AH_ONLY"
   elif have gofmt; then
-    run_step gofmt "gofmt (agent)" -- bash -c 'u=$(cd apps/agent && gofmt -l .); [ -z "$u" ] || { echo "unformatted:"; echo "$u"; exit 1; }'
+    run_step gofmt "gofmt (agent)" -- bash -c 'u=$(cd apps/agent && gofmt -l .) || exit 1; [ -z "$u" ] || { echo "unformatted:"; echo "$u"; exit 1; }'
   else skip gofmt "gofmt (agent)" "go not installed"; fi
 
   if ! only scripts; then skip shellcheck "shellcheck (ops scripts)" "AH_ONLY"
@@ -950,7 +950,7 @@ layer_unit() {
   # Rust/Tauri backend — needs tauri system libs + the frpc sidecar (externalBin).
   if ! only desktop desktop-rs; then skip desktop-cargo "cargo test (desktop)" "AH_ONLY"
   elif have cargo && [ -f "$FRPC_SIDECAR" ]; then
-    run_step desktop-cargo "cargo test (desktop)" -- bash -c 'cd apps/desktop/src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && filtered cargo cargo test $AH_ARGS'
+    run_step desktop-cargo "cargo test (desktop)" -- bash -c 'cd apps/desktop/src-tauri && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && filtered cargo cargo test --locked $AH_ARGS'
   else skip desktop-cargo "cargo test (desktop)" "cargo or frpc sidecar ($FRPC_SIDECAR) missing"; fi
 
   # Desktop UI (Svelte) — check + lint + vitest.

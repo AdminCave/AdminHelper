@@ -101,7 +101,7 @@ describe('ConnectionEditor tabs', () => {
       'general',
     );
     // The first two text inputs stay name and host (the live E2E specs rely on it).
-    const texts = c.querySelectorAll<HTMLInputElement>('.editor-overlay input[type="text"]');
+    const texts = c.querySelectorAll<HTMLInputElement>('.modal-panel input[type="text"]');
     expect(texts[0].name).toBe('name');
     expect(texts[1].name).toBe('host');
     expect(c.textContent).not.toContain('Key path');
@@ -109,6 +109,11 @@ describe('ConnectionEditor tabs', () => {
     await selectTab(c, 'auth');
     expect(c.querySelector('input[name="host"]')).toBeNull();
     expect(c.textContent).toContain('Key path');
+  });
+
+  it('starts in the first field, not on the kind switch above it', async () => {
+    const c = await open({ ...emptyConnection('rdp'), name: 'dc01', host: 'dc01.lan' });
+    expect(document.activeElement).toBe(c.querySelector('input[name="name"]'));
   });
 
   it('links every tab to the tabpanel it controls (R-2205)', async () => {

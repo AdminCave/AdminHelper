@@ -87,13 +87,6 @@ export function currentSession(): AuthSession | null {
 export const ready = derived(_state, ($s) => $s.ready);
 export const loadError = derived(_state, ($s) => $s.loadError);
 
-/** Returns true if the current mode requires auth AND a session exists. */
-export const isAuthenticated = derived(_state, ($s) => {
-  if (!$s.settings) return false;
-  if ($s.settings.mode !== 'server') return true;
-  return $s.session !== null;
-});
-
 /** Returns true in a workspace whose mode requires auth while no session exists. A window
  * without a context (it failed to load) counts as a workspace: it still asks for the login. */
 export const needsLogin = derived([_state, context], ([$s, $ctx]) => {

@@ -98,7 +98,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 {/if}
 
-<MonitoringTemplateModal open={modalOpen} {editing} onClose={() => (modalOpen = false)} />
+{#if modalOpen}
+  <MonitoringTemplateModal {editing} onClose={() => (modalOpen = false)} />
+{/if}
 <BuiltinUpdateModal template={updating} onClose={() => (updating = null)} />
 
 <style>

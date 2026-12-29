@@ -109,13 +109,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {/if}
 </Panel>
 
-<ServerConnectionModal
-  open={modalOpen}
-  target={editing}
-  {server}
-  onClose={() => (modalOpen = false)}
-  {onSaved}
-/>
+{#if modalOpen}
+  <ServerConnectionModal target={editing} {server} onClose={() => (modalOpen = false)} {onSaved} />
+{/if}
 
 <style>
   .conn-toolbar {

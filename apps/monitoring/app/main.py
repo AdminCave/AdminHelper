@@ -48,12 +48,14 @@ async def lifespan(app: FastAPI):
     from app.core.database import SessionLocal
     from app.core.victoria import victoria
     from app.exception_migration import migrate_exceptions
+    from app.exception_sync import sync_exceptions
     from app.module_sync import record_rule_layers, sync_catalog
     from app.scheduler import (
         load_all_checks,
         schedule_agent_alert_bundle,
         schedule_alert_log_cleanup,
         schedule_bell_catch_up,
+        schedule_exception_sync,
         schedule_history_cleanup,
         schedule_tag_sync,
         scheduler,
@@ -109,12 +111,16 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
+    # Before the checks are scheduled: a window that began or ended while the service was
+    # down is settled first (R-1903).
+    sync_exceptions(starting=True)
     load_all_checks()
     schedule_alert_log_cleanup()
     schedule_history_cleanup()
     schedule_tag_sync()
     schedule_agent_alert_bundle()
     schedule_bell_catch_up()
+    schedule_exception_sync()
     # INVARIANT: exactly one worker process. This APScheduler and the in-memory
     # _last_report map (checkers/agent.py) are process-local — running uvicorn with
     # --workers > 1 would run every scheduled check + alert N times and split agent

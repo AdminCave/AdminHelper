@@ -449,21 +449,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </Panel>
 </div>
 
-<MonitorCheckModal
-  open={modalOpen}
-  target={editing}
-  serverId={server.id}
-  onClose={() => (modalOpen = false)}
-  onSaved={load}
-/>
+{#if modalOpen}
+  <MonitorCheckModal
+    target={editing}
+    serverId={server.id}
+    onClose={() => (modalOpen = false)}
+    onSaved={load}
+  />
+{/if}
 
-<MaintenanceModal
-  open={maintModalOpen}
-  editing={maintEditing}
-  serverId={server.id}
-  onClose={() => (maintModalOpen = false)}
-  onSaved={() => void loadMaintenance()}
-/>
+{#if maintModalOpen}
+  <MaintenanceModal
+    editing={maintEditing}
+    serverId={server.id}
+    onClose={() => (maintModalOpen = false)}
+    onSaved={() => void loadMaintenance()}
+  />
+{/if}
 
 <style>
   .mon-tab {

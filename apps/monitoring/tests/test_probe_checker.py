@@ -10,9 +10,11 @@ import json
 import math
 import time
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
+from app.check_engine import apply_result
 from app.check_types import PUSH_ONLY_TYPES
 from app.checkers import get_checker
 from app.checkers.probe import EXCEPTED_RULES, ProbeChecker
@@ -409,6 +411,54 @@ def test_delta_compares_with_the_run_before():
     fourth = _rate(_ok({"restarts": 9}, ts=T0 + 600), third[2]["_details"], again, **rate)
     assert fourth[0] == "ok"
     assert fourth[2]["_details"]["baseline"] == {"restarts": 8}
+
+
+class _NoObjects:
+    """The check has no stored objects."""
+
+    def filter(self, *_criteria):
+        return self
+
+    def all(self):
+        return []
+
+
+def test_a_rise_warns_at_the_default_damping_only_after_three_runs_in_a_row():
+    # A delta_gt rule holds for one run at a time, so a check with the default damping
+    # (consecutive_fails 3) reports a counter only while it keeps rising.
+    config = {
+        **_CONFIG,
+        "fields": ["restarts"],
+        "rules": [_rule("restarts", "delta_gt", 0, "warning")],
+    }
+    check = MonitorCheck(
+        id="chk-p", name="Restarts", check_type="probe", consecutive_fails=3, consecutive_oks=2
+    )
+    state = MonitorState(
+        check_id="chk-p", status="pending", notified_status="pending", fail_count=0, ok_count=0
+    )
+    db = SimpleNamespace(add=lambda obj: None, query=lambda _model: _NoObjects())
+
+    def run(minute, restarts):
+        ts = T0 + minute * 60
+        now = datetime.fromtimestamp(ts, UTC).replace(tzinfo=None)
+        report = {
+            "timestamp": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "probes": {"chk-p": _ok({"restarts": restarts}, ts=ts)},
+        }
+        prev = json.loads(state.details) if state.details else None
+        status, message, metrics = ProbeChecker().evaluate(config, report, prev)
+        apply_result(db, check, state, status, message, metrics.pop("_details"), now)
+        return state.status
+
+    assert run(0, 1) == "ok"
+    # One restart, then quiet: nothing to report.
+    assert run(5, 2) == "ok"
+    assert run(10, 2) == "ok"
+    # Three runs with a rise each: the third one makes it a warning.
+    assert run(15, 3) == "ok"
+    assert run(20, 4) == "ok"
+    assert run(25, 5) == "warning"
 
 
 def test_a_counter_that_went_down_is_no_rise():

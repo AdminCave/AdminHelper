@@ -31,11 +31,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     check: MonitorCheck;
     /** The server of the page, for a check that names none. */
     serverId: string;
+    /** What to say while an exception the switch does not end keeps the check from running;
+     *  null when the switch works. */
+    stoppedBy?: string | null;
     /** Opens the dialog for the credentials the check reads. */
     onCredential: (ref: string) => void;
     onDeleted: () => void;
   }
-  let { check, serverId, onCredential, onDeleted }: Props = $props();
+  let { check, serverId, stoppedBy = null, onCredential, onDeleted }: Props = $props();
 
   // The editor's words for the template fields a user can change; overriddenFields names
   // them as the request body does.
@@ -56,7 +59,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const runBlocked = $derived(
     isPushOnlyCheck(check.checkType)
       ? $t('monitoring.check.runPushOnly')
-      : $t('monitoring.check.runDisabled'),
+      : (stoppedBy ?? $t('monitoring.check.runDisabled')),
   );
 
   // Only a template check can differ from its template. A field this UI does not know yet
@@ -125,7 +128,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if overridden}
-  <p class="differs">{$t('monitoring.check.overriddenHint', { fields: overridden })}</p>
+  <p class="note">{$t('monitoring.check.overriddenHint', { fields: overridden })}</p>
+{/if}
+{#if stoppedBy}
+  <p class="note">{stoppedBy}</p>
 {/if}
 <div class="check-actions">
   <Button
@@ -140,9 +146,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     variant="secondary"
     onclick={() => openCheckEditor(check, check.serverId ?? serverId)}>{$t('action.edit')}</Button
   >
-  <Button size="sm" variant="secondary" loading={toggling} onclick={() => void toggle()}
-    >{$t(check.enabled ? 'monitoring.check.disable' : 'monitoring.check.enable')}</Button
-  >
+  {#if !stoppedBy}
+    <Button size="sm" variant="secondary" loading={toggling} onclick={() => void toggle()}
+      >{$t(check.enabled ? 'monitoring.check.disable' : 'monitoring.check.enable')}</Button
+    >
+  {/if}
   {#if overridden}
     <Button size="sm" variant="secondary" onclick={() => void reset()}
       >{$t('monitoring.check.resetToTemplate')}</Button
@@ -164,7 +172,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     flex-wrap: wrap;
     gap: var(--space-2);
   }
-  .differs {
+  .note {
     margin: 0 0 var(--space-2);
     color: var(--text-muted);
     font-size: var(--text-sm);

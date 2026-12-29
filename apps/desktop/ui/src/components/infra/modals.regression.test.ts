@@ -37,7 +37,6 @@ describe('infra modals open without an effect loop', () => {
     const onClose = vi.fn();
     const { getByText, getByRole, container } = render(ServerConnectionModal, {
       props: {
-        open: true,
         target: null,
         server: { id: 'srv-1', name: 'web01.example.org', hostname: 'web01.example.org' },
         onClose,
@@ -61,7 +60,6 @@ describe('infra modals open without an effect loop', () => {
     const onClose = vi.fn();
     const { getByText, getByRole, container } = render(TunnelModal, {
       props: {
-        open: true,
         editing: null,
         server: { id: 'srv-1', name: 'web01.example.org' },
         configs: [],
@@ -106,7 +104,7 @@ const MODALS: [string, () => Mounted][] = [
     byProps(
       (onClose) =>
         render(ServerConnectionModal, {
-          props: { open: true, target: null, server: SERVER, onClose, onSaved: vi.fn() },
+          props: { target: null, server: SERVER, onClose, onSaved: vi.fn() },
         }).container,
     ),
   ],
@@ -116,7 +114,6 @@ const MODALS: [string, () => Mounted][] = [
       (onClose) =>
         render(TunnelModal, {
           props: {
-            open: true,
             editing: null,
             server: { id: 'srv-1', name: 'web01.example.org' },
             configs: [],
@@ -130,8 +127,7 @@ const MODALS: [string, () => Mounted][] = [
     'PlaybookModal',
     byProps(
       (onClose) =>
-        render(PlaybookModal, { props: { open: true, target: null, onClose, onSaved: vi.fn() } })
-          .container,
+        render(PlaybookModal, { props: { target: null, onClose, onSaved: vi.fn() } }).container,
     ),
   ],
   [
@@ -151,7 +147,7 @@ async function typeInto(container: HTMLElement): Promise<void> {
 }
 
 async function backdrop(container: HTMLElement): Promise<void> {
-  const overlay = container.querySelector('[role="dialog"]') as HTMLElement;
+  const overlay = container.querySelector('.modal-backdrop') as HTMLElement;
   await fireEvent.pointerDown(overlay);
   await fireEvent.click(overlay);
 }

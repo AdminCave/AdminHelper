@@ -68,7 +68,6 @@ afterEach(() => {
 function mount() {
   return render(MonitoringTemplateModal, {
     props: {
-      open: true,
       editing: mocks.template as unknown as MonitoringTemplateFull,
       onClose: vi.fn(),
     },
@@ -171,7 +170,7 @@ describe('MonitoringTemplateModal consecutive_oks (monitoring-alert-quality T16)
   }
 
   async function mountWith(editing: MonitoringTemplateFull | null) {
-    const r = render(MonitoringTemplateModal, { props: { open: true, editing, onClose: vi.fn() } });
+    const r = render(MonitoringTemplateModal, { props: { editing, onClose: vi.fn() } });
     await tick();
     return r;
   }
@@ -207,6 +206,24 @@ describe('MonitoringTemplateModal consecutive_oks (monitoring-alert-quality T16)
       ['ping', 4],
       ['http', 5],
     ]);
+  });
+
+  it('names a missing name and an emptied number at the field and saves neither (R-2210)', async () => {
+    const { container, getByText } = await mountWith(withChecks([check({ consecutive_oks: 4 })]));
+    const { saveTemplate } = await import('$lib/stores/monitoring');
+    const name = container.querySelector('input[type="text"]') as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: ' ' } });
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    await fireEvent.click(getByText('Speichern'));
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-describedby')).toBe(container.querySelector('.error')?.id);
+
+    await fireEvent.input(name, { target: { value: 'Eigenes' } });
+    expect(container.querySelector('.error')).toBeNull();
+    await fireEvent.input(oksInputs(container)[0], { target: { value: '' } });
+    expect(oksInputs(container)[0].getAttribute('aria-invalid')).toBe('true');
+    await fireEvent.click(getByText('Speichern'));
+    expect(saveTemplate).not.toHaveBeenCalled();
   });
 
   it('starts a new definition at 2 and saves the entered value', async () => {
@@ -273,7 +290,7 @@ describe('MonitoringTemplateModal system_state fails (monitoring-linux-base-v2 T
       ...mocks.template,
       checkDefinitions: defs,
     } as unknown as MonitoringTemplateFull;
-    const r = render(MonitoringTemplateModal, { props: { open: true, editing, onClose: vi.fn() } });
+    const r = render(MonitoringTemplateModal, { props: { editing, onClose: vi.fn() } });
     await tick();
     return r;
   }
@@ -322,6 +339,25 @@ describe('MonitoringTemplateModal system_state fails (monitoring-linux-base-v2 T
 
     await pickType(container, 0, 'http');
     expect(fails(container, 0)).toBe('4');
+  });
+
+  it('keeps the rows of each card with it when a card above is removed', async () => {
+    const disk = (def_id: string, mount: string) =>
+      check({
+        def_id,
+        check_type: 'agent_resources',
+        config: { disk_overrides: { [mount]: { warn: 70 } } },
+      });
+    const { container } = await mountWith([disk('a', '/a'), disk('b', '/b')]);
+    const mountOf = (idx: number) =>
+      card(container, idx).querySelector<HTMLInputElement>('input[placeholder="/data"]')?.value;
+    expect([mountOf(0), mountOf(1)]).toEqual(['/a', '/b']);
+    await fireEvent.click(
+      card(container, 0).querySelector('.def-card-actions button') as HTMLButtonElement,
+    );
+    await tick();
+    expect(container.querySelectorAll('.def-card')).toHaveLength(1);
+    expect(mountOf(0)).toBe('/b');
   });
 
   it('saves the suggested 1 with the definition', async () => {

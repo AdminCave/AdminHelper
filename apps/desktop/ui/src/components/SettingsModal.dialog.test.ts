@@ -158,13 +158,13 @@ describe('SettingsModal — the reset question in the app dialog (R-0395)', () =
     const { settings, layer } = open();
     await ask(settings, layer);
 
-    // Where the focus stays after the click: the reset button inside the overlay.
+    // Where the focus stays after the click: the reset button inside the settings.
     await fireEvent.keyDown(await resetButton(settings), { key: 'Escape' });
 
     await waitFor(() => expect(question(layer)).toBeNull());
     expect(h.resetDeviceIdentity).not.toHaveBeenCalled();
     expect(get(settingsModalOpen)).toBe(true);
-    expect(settings.querySelector('.sm-overlay')).not.toBeNull();
+    expect(settings.querySelector('.sm-panel')).not.toBeNull();
   });
 
   it('a second reset replaces the question, and Escape still closes only that one', async () => {
@@ -181,7 +181,7 @@ describe('SettingsModal — the reset question in the app dialog (R-0395)', () =
     await waitFor(() => expect(question(layer)).toBeNull());
     expect(h.resetDeviceIdentity).not.toHaveBeenCalled();
     expect(get(settingsModalOpen)).toBe(true);
-    expect(settings.querySelector('.sm-overlay')).not.toBeNull();
+    expect(settings.querySelector('.sm-panel')).not.toBeNull();
 
     // Both questions are settled: the next Escape is the settings' own again.
     await fireEvent.keyDown(await resetButton(settings), { key: 'Escape' });
@@ -194,7 +194,7 @@ describe('SettingsModal — the reset question in the app dialog (R-0395)', () =
     await fireEvent.keyDown(await resetButton(settings), { key: 'Escape' });
 
     expect(get(settingsModalOpen)).toBe(false);
-    await waitFor(() => expect(settings.querySelector('.sm-overlay')).toBeNull());
+    await waitFor(() => expect(settings.querySelector('.sm-panel')).toBeNull());
   });
 });
 
@@ -236,12 +236,12 @@ describe('SettingsModal — the pin reset asks first, as the login does', () => 
     const { settings, layer } = open();
     await ask(settings, layer, 'pin-reset');
 
-    // Where the focus stays after the click: the reset button inside the overlay.
+    // Where the focus stays after the click: the reset button inside the settings.
     await fireEvent.keyDown(await resetButton(settings, 'pin-reset'), { key: 'Escape' });
 
     await waitFor(() => expect(question(layer)).toBeNull());
     expect(h.resetServerCertPin).not.toHaveBeenCalled();
     expect(get(settingsModalOpen)).toBe(true);
-    expect(settings.querySelector('.sm-overlay')).not.toBeNull();
+    expect(settings.querySelector('.sm-panel')).not.toBeNull();
   });
 });

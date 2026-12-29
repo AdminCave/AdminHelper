@@ -18,11 +18,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
-    'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    'select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  // What Tab reaches: not the resting options of a radio group or tab list (tabindex -1), nor
+  // what lies in a hidden pane.
+  function reachable(root: HTMLElement): HTMLElement[] {
+    return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+      (el) => el.getAttribute('tabindex') !== '-1' && !el.closest('[hidden]'),
+    );
+  }
 </script>
 
 <script lang="ts">
   import { backdropDismiss } from '$lib/utils/backdrop';
+  import { accelerateScroll, PANEL_FACTOR } from '$lib/utils/scrollAcceleration';
   import { type Snippet } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -31,6 +39,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     title?: string;
     description?: string;
     width?: string;
+    /** One layer up: a dialog that opens over another dialog (settings, password). */
+    top?: boolean;
+    /** A class on the panel, for the styles and selectors of one dialog. */
+    panelClass?: string;
     onClose?: () => void;
     /** Asked before the backdrop or Escape closes: a form with changes asks first (R-2066). */
     canDismiss?: () => Promise<boolean>;
@@ -43,6 +55,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     title = '',
     description,
     width = '520px',
+    top = false,
+    panelClass = '',
     onClose,
     canDismiss,
     children,
@@ -55,7 +69,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let returnTo: Element | null = null;
 
   function focusables(): HTMLElement[] {
-    return panel ? [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)] : [];
+    return panel ? reachable(panel) : [];
   }
 
   // Tab and Shift+Tab stay inside the top-most dialog; the page behind it is inert.
@@ -130,15 +144,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (open) returnTo = document.activeElement;
   });
 
-  // Initial focus: the first control of body, then footer, then the header close
+  // Initial focus: the first field of the body, else its first control, then footer, then the header close
   // button, else the panel. A control the content focused itself keeps its focus.
   // On close focus goes back where it came from.
   $effect(() => {
     if (!open || !panel) return;
     const el = panel;
     if (!el.contains(document.activeElement)) {
-      const pick = (sel: string) =>
-        el.querySelector<HTMLElement>(sel)?.querySelector<HTMLElement>(FOCUSABLE);
+      const pick = (sel: string) => {
+        const part = el.querySelector<HTMLElement>(sel);
+        const all = part ? reachable(part) : [];
+        return all.find((c) => c.matches('input, select, textarea')) ?? all[0];
+      };
       (pick('.modal-body') ?? pick('.modal-footer') ?? focusables()[0] ?? el).focus();
     }
     const back = returnTo;
@@ -163,10 +180,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if open}
-  <div class="modal-backdrop" use:backdropDismiss={() => void dismiss()} role="presentation">
+  <div
+    class="modal-backdrop"
+    class:top
+    use:backdropDismiss={() => void dismiss()}
+    role="presentation"
+  >
     <div
       bind:this={panel}
-      class="modal-panel"
+      use:accelerateScroll={PANEL_FACTOR}
+      class="modal-panel {panelClass}"
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? `${uid}-title` : undefined}
@@ -209,6 +232,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     justify-content: center;
     z-index: var(--z-dialog);
     padding: var(--sp-4);
+  }
+  .modal-backdrop.top {
+    z-index: var(--z-dialog-top);
   }
   .modal-panel {
     background: var(--surface-raised);

@@ -4,6 +4,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
+import { fromStore, writable } from 'svelte/store';
 import type { MonitorCheck, ServerHistory } from '$lib/api/types';
 
 const mocks = vi.hoisted(() => ({
@@ -24,7 +26,7 @@ vi.mock('$lib/stores/session', async () => {
 });
 vi.mock('$lib/bridge', () => ({ writeExportCsv: mocks.writeExportCsv }));
 
-import { setLanguage } from '$lib/i18n';
+import { setLanguage, tNow } from '$lib/i18n';
 import HistoryPanel from './HistoryPanel.svelte';
 
 const START = 1_700_000_100;
@@ -152,7 +154,8 @@ describe('HistoryPanel', () => {
   });
 
   it('forecasts a growing mount and names the days until it is full', async () => {
-    mocks.fetchServerHistory.mockResolvedValue(history());
+    const h = history({ step: 28_800, end: START + 4 * 28_800 });
+    mocks.fetchServerHistory.mockResolvedValue(h);
     const { container } = render(HistoryPanel, {
       serverId: 'srv1',
       serverName: 'web-1',
@@ -161,9 +164,99 @@ describe('HistoryPanel', () => {
     await waitFor(() => expect(lines(container)).toHaveLength(2));
     await fireEvent.click(screen.getByRole('tab', { name: 'Storage' }));
     expect(lines(container)).toEqual(['disk:/', 'disk:/data', 'disk:/:forecast']);
-    expect(screen.getByText('/ full in ~1 days')).toBeTruthy();
+    // 5 points a step, 30 left: six steps of 8 h.
+    expect(screen.getByText('/ full in ~2 days')).toBeTruthy();
     expect(screen.queryByText(/\/data full/)).toBeNull();
     expect(screen.getByText('now → forecast')).toBeTruthy();
+  });
+
+  it.each([
+    ['a grid shorter than a day', history()],
+    [
+      'a day of which half is measured',
+      history({
+        step: 28_800,
+        end: START + 4 * 28_800,
+        series: { ...history().series, disks: { '/': grid([null, null, null, 65, 70]) } },
+      }),
+    ],
+  ])('makes no forecast from %s (R-2208)', async (_name, h) => {
+    mocks.fetchServerHistory.mockResolvedValue(h);
+    const { container } = render(HistoryPanel, {
+      serverId: 'srv1',
+      serverName: 'web-1',
+      latencyChecks: [],
+    });
+    await waitFor(() => expect(lines(container)).toHaveLength(2));
+    await fireEvent.click(screen.getByRole('tab', { name: 'Storage' }));
+    expect(lines(container)).toContain('disk:/');
+    expect(lines(container)).not.toContain('disk:/:forecast');
+    expect(screen.queryByText(/ full in /)).toBeNull();
+  });
+
+  it('follows a refresh of the page once a new point is due, without clearing the chart', async () => {
+    // As the server ends it: the first grid point from now on.
+    const end = Math.floor(Date.now() / 1000) + STEP / 2;
+    const fresh = history({ start: end - 4 * STEP, end });
+    mocks.fetchServerHistory.mockResolvedValueOnce(fresh);
+    // One prop at a time: rerender() would replace them all and load as for another server.
+    const polls = writable(1);
+    const poll = fromStore(polls);
+    const props = {
+      serverId: 'srv1',
+      serverName: 'web-1',
+      latencyChecks: [],
+      get refresh() {
+        return poll.current;
+      },
+    };
+    const { container } = render(HistoryPanel, { props });
+    await waitFor(() => expect(lines(container)).toHaveLength(2));
+    polls.set(2);
+    await tick();
+    expect(mocks.fetchServerHistory).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers({ toFake: ['Date'], now: (end + 1) * 1000 });
+    try {
+      // A failing one keeps what is drawn and says nothing.
+      mocks.fetchServerHistory.mockRejectedValueOnce(new Error('502'));
+      polls.set(3);
+      await tick();
+      expect(mocks.fetchServerHistory).toHaveBeenCalledTimes(2);
+      await tick();
+      expect(lines(container)).toEqual(['cpu', 'ram']);
+      expect(screen.queryByRole('alert')).toBeNull();
+
+      const next = history({ start: end - 3 * STEP, end: end + STEP });
+      next.series.cpu = grid([20, 30, 40, 50, 90]);
+      mocks.fetchServerHistory.mockResolvedValueOnce(next);
+      polls.set(4);
+      await tick();
+      expect(lines(container)).toEqual(['cpu', 'ram']);
+      const cpu = screen.getByRole('rowheader', { name: 'CPU' }).closest('tr');
+      await waitFor(() => expect(cpu?.querySelectorAll('td')[1].textContent).toBe('90 %'));
+      expect(mocks.fetchServerHistory).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says that the latency loads, and only then that there is none (R-2208)', async () => {
+    mocks.fetchServerHistory.mockResolvedValue(history());
+    let answer: (v: unknown) => void = () => {};
+    mocks.fetchMetrics.mockReturnValue(new Promise((r) => (answer = r)));
+    const { container } = render(HistoryPanel, {
+      serverId: 'srv1',
+      serverName: 'web-1',
+      latencyChecks: [ping],
+    });
+    await waitFor(() => expect(lines(container)).toHaveLength(2));
+    await fireEvent.click(screen.getByRole('tab', { name: 'Latency' }));
+    expect(container.textContent).toContain(tNow('monitoring.chart.loading'));
+    expect(container.textContent).not.toContain(tNow('monitoring.chart.noData'));
+    answer({ data: [] });
+    await waitFor(() => expect(container.textContent).toContain(tNow('monitoring.chart.noData')));
+    expect(container.textContent).not.toContain(tNow('monitoring.chart.loading'));
   });
 
   it('shows the error instead of empty axes', async () => {

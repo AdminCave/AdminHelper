@@ -166,6 +166,19 @@ for k in $(grep -oE '^#? ?[A-Z][A-Z0-9_]*(PASSWORD|_KEY|TOKEN|PASSPHRASE|SECRET)
     esac
 done
 
+# The same for a secret only docker-compose.yml names (R-2367). No name found at all
+# means the pattern broke, not that compose has no secrets.
+# Compose names a secret either as ${NAME} or, under secrets:, as `environment: NAME`.
+compose_keys=$(grep -oE '(\$\{|^ +environment: +)[A-Z0-9_]*(PASSWORD|_KEY|TOKEN|PASSPHRASE|SECRET)[A-Z0-9_]*' \
+    "$ROOT/docker-compose.yml" | sed -E 's/^(\$\{| +environment: +)//' | sort -u)
+[ -n "$compose_keys" ] || { echo "MISSING: no secret-shaped variable found in docker-compose.yml" >&2; fail=1; }
+for k in $compose_keys; do
+    case " ${SECRET_KEYS[*]} " in
+        *" $k "*) ;;
+        *) echo "MISSING: docker-compose.yml key $k is not in SECRET_KEYS" >&2; fail=1 ;;
+    esac
+done
+
 # Non-secret values must survive.
 has 'example.com' "$out" || { echo "non-secret was over-redacted" >&2; fail=1; }
 

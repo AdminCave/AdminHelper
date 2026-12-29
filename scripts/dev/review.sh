@@ -338,6 +338,8 @@ case "$VERB" in
       # it still leaves with a push. So every commit is read on its own — against its
       # parent (a root against the empty tree), a merge by what it brings itself;
       # `a...b` is the history since the merge base, as `git diff a...b` reads it.
+      # `a..b` needs no merge base, unlike risk's diff: rev-list leaves out what `a`
+      # has, so commits main gained meanwhile are none of the span (R-1806).
       case "$RANGE" in
         *...*) BASE="$(git merge-base "${RANGE%%...*}" "${RANGE#*...}" 2>/dev/null)" \
                  || die "no merge base for $RANGE"
