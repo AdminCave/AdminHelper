@@ -4,8 +4,12 @@
 
 """Minting a provision token lands one audit row, without the token or its hash."""
 
+from sqlalchemy import event, text
+
 from app.core.auth import hash_api_key
+from app.core.time import utcnow_naive
 from app.modules.audit.models import AuditLog
+from app.modules.provisioning.models import ProvisionToken
 from tests.test_provisioning import _make_server
 
 ACTION = "provision.token.minted"
@@ -83,6 +87,46 @@ def test_a_revoked_token_is_audited_and_no_longer_redeems(test_client, db_sessio
         f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
     )
     assert res.status_code == 401
+
+
+def _revoked(db):
+    return db.query(AuditLog).filter(AuditLog.action == "provision.token.revoked").count()
+
+
+def test_a_redeemed_token_is_not_revoked(test_client, db_session, admin_user):
+    srv = _make_server(db_session)
+    h = _headers(test_client)
+    test_client.post(f"/api/servers/{srv.id}/provision/token", headers=h)
+    tid = db_session.query(ProvisionToken).one().id
+    db_session.query(ProvisionToken).update({ProvisionToken.used_at: utcnow_naive()})
+    db_session.commit()
+
+    res = test_client.delete(f"/api/servers/{srv.id}/provision/tokens/{tid}", headers=h)
+    assert res.status_code == 409, res.text
+    assert db_session.query(ProvisionToken).count() == 1
+    assert _revoked(db_session) == 0
+
+
+def test_a_redemption_during_the_revocation_wins(test_client, db_session, admin_user):
+    srv = _make_server(db_session)
+    h = _headers(test_client)
+    test_client.post(f"/api/servers/{srv.id}/provision/token", headers=h)
+    tid = db_session.query(ProvisionToken).one().id
+
+    # Stands in for an activation that commits after the route read the token as open.
+    def redeem(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith("DELETE FROM provision_tokens"):
+            conn.execute(text("UPDATE provision_tokens SET used_at = now()"))
+
+    connection = db_session.connection()
+    event.listen(connection, "before_cursor_execute", redeem)
+    try:
+        res = test_client.delete(f"/api/servers/{srv.id}/provision/tokens/{tid}", headers=h)
+    finally:
+        event.remove(connection, "before_cursor_execute", redeem)
+    assert res.status_code == 409, res.text
+    assert db_session.query(ProvisionToken).count() == 1
+    assert _revoked(db_session) == 0
 
 
 def test_a_new_token_supersedes_the_open_ones_and_says_so(test_client, db_session, admin_user):
