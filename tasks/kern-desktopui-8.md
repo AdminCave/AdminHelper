@@ -70,4 +70,5 @@ Test-Löschung: apps/desktop/ui/src/lib/models/monitoring.test.ts::filters by se
 - Kevin 2026-12-29: alle Zeilen angenommen.
 - 2026-12-29: `Login` und `RdpSession` bleiben: die Anmeldung ist eine Seite, die Sitzung nutzt `Modal` schon.
 - 2026-12-29: Die Zeilen `Test-Löschung:` in T1, T3 und T6 sind ein Nachtrag aus der Abschlussprüfung; beim Bauen
-  fehlten sie. Kein Risikopfad. Der Zug wird erst eingereiht, wenn Kevin sie bestätigt hat.
+  fehlten sie. Kein Risikopfad.
+- Kevin 2026-12-29: die nachgetragenen Test-Löschungen bestätigt.
