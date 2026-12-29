@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktopui-9 — Der Desktop lädt nur, was die Ansicht zeigt — Task-Ledger
-Status: erledigt · Branch: feature/kern-desktopui-9 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktopui-9 · Review: pro Task
 Spec: docs/features/kern-desktopui-9.md (Roadmap R-2206, R-2083)
 Heavy: linux-full — Server-Tabs und Ausnahme-Dialog haben Live-Specs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,6 +36,14 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte:105 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:exceptiondialog.svelte:audit-2026-12-09-uim-13
 Doku: changelog.d/kern-desktopui-9.md
 
+### T4 — Beobachter des Terminals als eigene Funktion (R-2206)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/SshTerminal.svelte
+Änderung: Reiner Umbau ohne Verhaltensänderung: `refitOnResize` trägt den ResizeObserver samt Drossel, damit `onMount` unter dem Limit von 85 Zeilen bleibt.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Beweis: Merge-Queue-Lauf 52603782159, eslint max-lines-per-function an SshTerminal.svelte:284 (87 Zeilen) nach dem Merge von main
+Doku: keine
+
 ## Entscheidungen
 - Kevin 2026-12-29: angenommen; je Server laden (server_id-Filter der API) und fit drosseln, keine Virtualisierung; nur die gewählte Geltung laden, Zählung anderer Geltungen erst nach der Auswahl.
 - Session 2026-12-29: T1 in Server und Desktop geteilt, damit das Verify gezielt bleibt.
+- Session 2026-12-29: T4 nachgezogen, weil main nach der Abschlussprüfung ein Zeilenlimit je Funktion bekam.
