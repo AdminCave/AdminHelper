@@ -45,8 +45,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/lib/models/serverConnection.ts:92 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:editors:duplicated-validation
 Doku: changelog.d/kern-desktopui-8.md
 
-### T5 — Verlauf lädt nach, ehrliche Prognose und Ladezustand (R-2208)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte
+### T5 — Verlauf lädt nach, ehrliche Prognose und Ladezustand (R-2208)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte, apps/desktop/ui/src/components/monitoring/HistoryPanel.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, changelog.d/kern-desktopui-8.md, docs/admin/monitoring.html, docs/en/admin/monitoring.html
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @b3bda6563 2026-12-29T15:03:03+01:00
+Review: approve (.ah-out/review/kern-desktopui-8/T5.verdict.json)
 Änderung: Der Verlauf lädt mit jeder Aktualisierung der Seite nach; „voll in N Tagen“ braucht mindestens 24 Stunden Messung; „Keine Daten“ erscheint erst, wenn geladen ist.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte:122 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:historypanel.svelte:audit-2026-12-09-uim-16

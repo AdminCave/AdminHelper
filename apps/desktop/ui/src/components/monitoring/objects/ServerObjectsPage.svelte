@@ -561,7 +561,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#key machine}
       <div class="block">
         <MonCard title={$t('monitoring.history.title')} status={null} defaultOpen={false}>
-          <HistoryPanel serverId={machine} serverName={name} {latencyChecks} />
+          <HistoryPanel serverId={machine} serverName={name} {latencyChecks} refresh={objects} />
         </MonCard>
       </div>
     {/key}
