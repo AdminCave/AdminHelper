@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-frp-20 — frps-Supervisor und seine Tests in Teile zerlegt — Task-Ledger
-Status: geplant · Branch: feature/kern-frp-20 · Review: pro Task
+Status: aktiv · Branch: feature/kern-frp-20 · Review: pro Task
 Spec: docs/features/kern-frp-20.md (Roadmap R-0730)
 Heavy: linux-full — frps-Image, Tunnel-Weg
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
