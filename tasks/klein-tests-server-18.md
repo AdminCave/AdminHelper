@@ -29,8 +29,10 @@ Review: approve (.ah-out/review/klein-tests-server-18/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_string_bounds.py
 Doku: keine (nur Tests)
 
-### T4 — Scheduler-Fixture räumt auf (R-2289)  [ ]
+### T4 — Scheduler-Fixture räumt auf (R-2289)  [x]
 Komponente: server · Dateien: apps/server/tests/test_scheduler_reconcile.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_scheduler_reconcile.py) @ed850893e 2026-12-29T13:08:53+01:00
+Review: approve (.ah-out/review/klein-tests-server-18/T4.verdict.json)
 Änderung: die Fixture leert `_unreadable_warned` davor und danach und fährt den Scheduler im Teardown herunter.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_reconcile.py
 Doku: keine (nur Tests)
