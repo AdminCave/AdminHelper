@@ -534,7 +534,7 @@ describe('http client error messages', () => {
         { loc: ['body', 'schedule_interval'], msg: 'Ungültiges Intervall', type: 'value_error' },
       ],
     };
-    expect(await messageOf(body)).toBe('Ungültiges Intervall');
+    expect(await messageOf(body)).toBe('schedule_interval: Ungültiges Intervall');
   });
 
   it('joins several msg texts', async () => {
@@ -544,7 +544,18 @@ describe('http client error messages', () => {
         { loc: ['body', 'b'], msg: 'second', type: 'missing' },
       ],
     };
-    expect(await messageOf(body)).toBe('first; second');
+    expect(await messageOf(body)).toBe('a: first; b: second');
+  });
+
+  it('names a nested field and leaves out the part of the request', async () => {
+    const body = {
+      detail: [
+        { loc: ['body', 'steps', 0, 'url'], msg: 'missing', type: 'missing' },
+        { loc: ['body'], msg: 'whole body', type: 'value_error' },
+        { msg: 'no loc', type: 'value_error' },
+      ],
+    };
+    expect(await messageOf(body)).toBe('steps.0.url: missing; whole body; no loc');
   });
 
   it('keeps a string detail as it is', async () => {
@@ -599,7 +610,7 @@ describe('http client error messages', () => {
       ],
       code: 'ERR_PROBE',
     };
-    expect(await messageOf(body)).toBe('first; second');
+    expect(await messageOf(body)).toBe('a: first; b: second');
   });
 });
 

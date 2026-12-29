@@ -216,18 +216,27 @@ async function request<T>(
 
 // The message of an error body: a string detail as it is, or a 422 in the format the
 // OpenAPI promises (HTTPValidationError, R-0207), a list of {loc, msg, type}, as its msg
-// texts. Anything else has no message of its own.
+// texts, each behind the field of its loc (R-0720). Anything else has no message of its own.
 function errorDetail(data: unknown): string | null {
   if (!data || typeof data !== 'object' || !('detail' in data)) return null;
   const { detail } = data;
   if (typeof detail === 'string') return detail;
   if (!Array.isArray(detail)) return null;
   const msgs = detail
-    .map((d: unknown) =>
-      d && typeof d === 'object' && 'msg' in d && typeof d.msg === 'string' ? d.msg : null,
-    )
+    .map((d: unknown) => {
+      if (!d || typeof d !== 'object' || !('msg' in d) || typeof d.msg !== 'string') return null;
+      const field = fieldName(d);
+      return field ? `${field}: ${d.msg}` : d.msg;
+    })
     .filter((m): m is string => m !== null);
   return msgs.length ? msgs.join('; ') : null;
+}
+
+// The first segment of a loc names the part of the request (body, query, path), the rest the
+// field; a loc of the part alone names none.
+function fieldName(entry: object): string {
+  if (!('loc' in entry) || !Array.isArray(entry.loc)) return '';
+  return entry.loc.slice(1).join('.');
 }
 
 // The stable code of an error body (R-0664), only in the form the server promises.

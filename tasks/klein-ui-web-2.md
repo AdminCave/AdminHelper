@@ -1,5 +1,5 @@
 # Web: unuebersetzte Meldungen und Feldnamen — Task-Ledger
-Status: aktiv · Branch: feature/klein-ui-web-2 · Review: am Ende
+Status: bereit · Branch: feature/klein-ui-web-2 · Review: am Ende
 Spec: docs/features/klein-ui-web-2.md (Roadmap R-0720)
 Heavy: none — kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: changelog.d/klein-ui-web-2.md
 
-### T2 — 422 nennt das Feld  [ ]
+### T2 — 422 nennt das Feld  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/api/client.test.ts, changelog.d/klein-ui-web-2.md
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips @a86cdf61b 2026-12-29T15:17:11+01:00
+Review: am Ende (Branch-Review)
 Änderung: `errorDetail` stellt jeder `msg` den Feldnamen aus `loc` voran (ohne das erste Segment `body`/`query`/`path`), ohne Feld bleibt die `msg` allein (R-0720).
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: changelog.d/klein-ui-web-2.md
