@@ -27,7 +27,7 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test task_close_te
 Beweis: scripts/dev/ledger.sh:321, scripts/dev/task-close.sh:409 @91e4c38b3 (Code-Lesung) · Dedup-Key: REF:harness:scripts/dev/task-close.sh:risk_deletion_gate
 Doku: tasks/README.md, CLAUDE.md, docs/developer/cicd.html DE+EN
 
-### T3 — Freigabe nur mit Kevins Annahme (R-1807, R-1814)  [ ]
+### T3 — Freigabe nur mit Kevins Annahme (R-1807, R-1814)  [~] (verschoben in kern-harness-25: Uebergang blockiert -> abgeschlossen braucht Kevins Wort (Pruefrunde 2))
 Komponente: scripts · Dateien: scripts/dev/roadmap.py, scripts/dev/tests/test_roadmap.py, DEVELOPMENT.md, .claude/skills/feature-build/SKILL.md, .claude/skills/feature-plan/SKILL.md
 Änderung: Die Marke verlangt einen Notiz-Abschnitt `Kevin JJJJ-MM-TT: … angenommen|diktiert` oder den Dauerauftrag. `status` nach `freigegeben` oder `aktiv` aus `geplant` oder `blockiert` läuft durch dieselbe Prüfung wie `approve`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test
