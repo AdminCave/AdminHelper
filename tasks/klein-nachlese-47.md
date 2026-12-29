@@ -1,5 +1,5 @@
 # Nachlese 47 — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-47 · Review: am Ende
+Status: aktiv · Branch: feature/klein-nachlese-47 · Review: am Ende
 Spec: docs/features/klein-nachlese-47.md (Roadmap R-2646, R-2647, R-2657, R-2658)
 Heavy: none — nur Tests, Kommentare und ein ADR
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
