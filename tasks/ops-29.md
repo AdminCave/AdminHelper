@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-29 — backup.sh verschlüsselt das Archiv auf Wunsch — Task-Ledger
-Status: bereit · Branch: feature/ops-29 · Review: am Ende
+Status: erledigt · Branch: feature/ops-29 · Review: am Ende
 Spec: docs/features/ops-29.md (Roadmap R-0630)
 Heavy: linux-full — Backup- und Restore-Pfad; backup_restore fährt den Klartext-Weg gegen den echten Stack
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
