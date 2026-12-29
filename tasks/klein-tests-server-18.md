@@ -1,0 +1,36 @@
+# Server-Tests: Restlücken — Task-Ledger
+Status: geplant · Branch: feature/klein-tests-server-18 · Review: pro Task
+Spec: docs/features/klein-tests-server-18.md (Roadmap R-0807, R-2247, R-2248, R-2289, R-2244)
+Heavy: none — nur Server-Tests.
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Kein Audit bei gescheitertem Proxy-GET und Webhook-Trigger (R-0807)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_monitoring_proxy_audit.py, apps/server/tests/test_hooks_audit.py
+Änderung: Test, dass ein GET durch den Monitoring-Proxy bei ReadTimeout/ReadError/RemoteProtocolError keine Audit-Zeile schreibt; Test, dass beide Trigger-Routen mit gültigem Token keine schreiben.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_proxy_audit.py tests/test_hooks_audit.py
+Doku: keine (nur Tests)
+
+### T2 — Generator-Ausgabe gegen echtes frpc (R-2247)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_frps_policy_live.py
+Änderung: der Live-Visitor kommt aus `generate_visitor_toml` statt aus einem Handblock; `frpc verify` je Tunnelform (stcp, https mit custom_domains, extra_config).
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py
+Doku: keine (nur Tests)
+
+### T3 — Lint für Längen-Grenzen in Request-Bodies (R-2248)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_openapi_string_bounds.py
+Änderung: neuer Test nach dem Muster von `test_openapi_integer_bounds.py`: jedes String-/Listenfeld eines Request-Bodies hat eine Grenze oder steht in der Bestandsliste; ein veralteter Listeneintrag ist rot; Selbsttest des Walkers. SPDX-Header.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_string_bounds.py
+Doku: keine (nur Tests)
+
+### T4 — Scheduler-Fixture räumt auf (R-2289)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_scheduler_reconcile.py
+Änderung: die Fixture leert `_unreadable_warned` davor und danach und fährt den Scheduler im Teardown herunter.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_reconcile.py
+Doku: keine (nur Tests)
+
+### T5 — `null` je Feld gegen eine bestehende Ressource (R-2244)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_update_null_matrix.py
+Änderung: neuer parametrisierter Test über die Felder der Update-Modelle: PUT `{feld: null}` auf eine angelegte Ressource antwortet unter 500, und Liste und Detail danach auch. SPDX-Header.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_update_null_matrix.py
+Doku: keine (nur Tests)
