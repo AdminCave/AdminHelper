@@ -66,7 +66,7 @@ Invarianten:
 
 ## 3. Darstellungs-Grammatik
 
-Jede Objektart folgt derselben Grammatik; die Mockups zeigen sie für jede Art:
+Jede Objektart folgt derselben Grammatik; die Mockups haben sie für jede Art gezeigt:
 
 - **Ebene 1, Hauptzustand:** ein Status-Badge, ein Satz Grund im Klartext, „seit“.
 - **Ebene 2, Kennzahlen:** höchstens vier Werte, jeder mit seiner Schwelle („41 °C (Warnung ab 55)“).
@@ -544,7 +544,7 @@ Hosts.
 ## 14. Entscheidungen
 
 Die Fragen 1–11 sind entschieden: Kevin hat sie am 2026-11-18 per Rückfrage in der Session beantwortet, jede nach
-der Empfehlung. Je Frage stehen die Empfehlung und Kevins Antwort wörtlich (die gewählte Option); die Mockups zeigen
+der Empfehlung. Je Frage stehen die Empfehlung und Kevins Antwort wörtlich (die gewählte Option); die Mockups zeigten
 die gewählte Variante. Frage 12 hat Kevin nach fünf Runden am 2026-11-19 abgenommen.
 
 1. **Wo lebt das Problem?** Lebenszyklus im Monitoring; Bestätigen, Notiz und Routen im Hub; Schlüssel 1:1.

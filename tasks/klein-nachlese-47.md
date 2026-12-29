@@ -1,5 +1,5 @@
 # Nachlese 47 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-47 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-47 · Review: am Ende
 Spec: docs/features/klein-nachlese-47.md (Roadmap R-2646, R-2647, R-2657, R-2658)
 Heavy: none — nur Tests, Kommentare und ein ADR
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,8 +21,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (nur Test)
 
-### T3 — Verweise auf die gelöschten Mockups (R-2658)  [ ]
+### T3 — Verweise auf die gelöschten Mockups (R-2658)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/rule_model_prototype.py, docs/adr/0004-monitoring-neuordnung.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_rule_model_prototype.py) @b157b84bc 2026-12-29T21:37:27+01:00
+Review: am Ende (Branch-Review)
 Änderung: Docstring nennt `exceptions.ts` nicht mehr als vorhanden; zwei ADR-Sätze ins Präteritum.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_rule_model_prototype.py
 Doku: docs/adr/0004-monitoring-neuordnung.md
