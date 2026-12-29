@@ -281,6 +281,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     term?.focus();
   }
 
+  // Returns the function that stops it.
+  function refitOnResize(): () => void {
+    if (typeof ResizeObserver === 'undefined') return () => {};
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      // A drag reports many sizes per frame; fit reads the layout, so once a frame (R-2206).
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        refit();
+      });
+    });
+    observer.observe(host);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }
+
   onMount(() => {
     let disposed = false;
     let teardown = (): void => {};
@@ -331,18 +349,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ];
       terminal.attachCustomKeyEventHandler(onKey);
       const detach = attachTerminal(key, (data, parsed) => terminal.write(data, parsed));
-      let frame = 0;
-      const observer =
-        typeof ResizeObserver === 'undefined'
-          ? null
-          : new ResizeObserver(() => {
-              // A drag reports many sizes per frame; fit reads the layout, so once a frame (R-2206).
-              frame ||= requestAnimationFrame(() => {
-                frame = 0;
-                refit();
-              });
-            });
-      observer?.observe(host);
+      const unobserve = refitOnResize();
       refit();
       apply($terminalPrefs);
       // A start from a dialog (Connect in the connection editor) leaves the dialog open: the
@@ -350,8 +357,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (!document.querySelector('[aria-modal="true"]')) terminal.focus();
 
       teardown = () => {
-        observer?.disconnect();
-        cancelAnimationFrame(frame);
+        unobserve();
         detach();
         for (const s of subscriptions) s.dispose();
         terminal.dispose();

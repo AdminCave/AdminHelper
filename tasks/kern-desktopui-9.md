@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktopui-9 — Der Desktop lädt nur, was die Ansicht zeigt — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-9 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-9 · Review: pro Task
 Spec: docs/features/kern-desktopui-9.md (Roadmap R-2206, R-2083)
 Heavy: linux-full — Server-Tabs und Ausnahme-Dialog haben Live-Specs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,8 +36,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte:105 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:exceptiondialog.svelte:audit-2026-12-09-uim-13
 Doku: changelog.d/kern-desktopui-9.md
 
-### T4 — Beobachter des Terminals als eigene Funktion (R-2206)  [ ]
+### T4 — Beobachter des Terminals als eigene Funktion (R-2206)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/SshTerminal.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @e4d0ec653 2026-12-29T23:56:26+01:00
+Review: approve (.ah-out/review/kern-desktopui-9/T4.verdict.json)
 Änderung: Reiner Umbau ohne Verhaltensänderung: `refitOnResize` trägt den ResizeObserver samt Drossel, damit `onMount` unter dem Limit von 85 Zeilen bleibt.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: Merge-Queue-Lauf 52603782159, eslint max-lines-per-function an SshTerminal.svelte:284 (87 Zeilen) nach dem Merge von main
