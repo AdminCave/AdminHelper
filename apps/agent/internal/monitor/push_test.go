@@ -181,14 +181,34 @@ func TestMonitorInitTrustBlindInsecureWithoutACertificateFails(t *testing.T) {
 	// A closed port: there is no certificate to pin.
 	err := push.Init(push.InitParams{URL: "https://127.0.0.1:1", APIKey: "key", ServerID: "srv-1",
 		TLS: config.TLSOpts{Insecure: true}})
-	if err == nil {
-		t.Error("Init with a blind --insecure and no certificate to pin succeeded, want an error")
+	if err == nil || !strings.Contains(err.Error(), "cannot fetch the server certificate to pin") {
+		t.Errorf("Init = %v, want the failed certificate fetch", err)
 	}
 	assertNothingStored(t)
 }
 
+// The pin cannot be written when something else sits in its place; Init then stops before
+// monitor.conf, which would otherwise name a trust that is not there.
+func TestMonitorInitTrustFailsWhenThePinCannotBeWritten(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+	initTrustEnv(t)
+	if err := os.MkdirAll(filepath.Join(config.MonitorCACert(), "taken"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	err := push.Init(push.InitParams{URL: srv.URL, APIKey: "key", ServerID: "srv-1",
+		TLS: config.TLSOpts{Insecure: true}})
+	if err == nil || !strings.Contains(err.Error(), "cannot pin the server certificate") {
+		t.Errorf("Init = %v, want the failed pin", err)
+	}
+	if _, err := os.Stat(config.MonitorConfFile()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("monitor.conf exists although the pin failed (stat: %v)", err)
+	}
+}
+
 // The counterpart of the failing blind --insecure: with a certificate to pin, Init stores it
-// as the trust and never INSECURE, and the test push already verifies against the pin.
+// as the trust and never INSECURE, and a test push reaches the server.
 func TestMonitorInitTrustBlindInsecurePinsThePresentedCertificate(t *testing.T) {
 	var pushes atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +241,6 @@ func TestMonitorInitTrustBlindInsecurePinsThePresentedCertificate(t *testing.T) 
 		t.Errorf("pinned ca.crt = %q, want the presented certificate", pinned)
 	}
 	if n := pushes.Load(); n == 0 {
-		t.Error("no test push reached the server, want one verified against the pin")
+		t.Error("no test push reached the server")
 	}
 }
