@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/klein-tests-server-18/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py
 Doku: keine (nur Tests)
 
-### T3 — Lint für Längen-Grenzen in Request-Bodies (R-2248)  [ ]
+### T3 — Lint für Längen-Grenzen in Request-Bodies (R-2248)  [x]
 Komponente: server · Dateien: apps/server/tests/test_openapi_string_bounds.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_openapi_string_bounds.py) @c65a25a7e 2026-12-29T13:05:16+01:00
+Review: approve (.ah-out/review/klein-tests-server-18/T3.verdict.json)
 Änderung: neuer Test nach dem Muster von `test_openapi_integer_bounds.py`: jedes String-/Listenfeld eines Request-Bodies hat eine Grenze oder steht in der Bestandsliste; ein veralteter Listeneintrag ist rot; Selbsttest des Walkers. SPDX-Header.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_string_bounds.py
 Doku: keine (nur Tests)
