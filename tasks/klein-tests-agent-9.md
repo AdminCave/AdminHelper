@@ -1,5 +1,5 @@
 # Agent-Tests: Restlücken — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-agent-9 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-agent-9 · Review: pro Task
 Spec: docs/features/klein-tests-agent-9.md (Roadmap R-0597, R-0789, R-2261, R-2335)
 Heavy: none — Unit-Tests und Test-Nähte, kein Stack-, PKI- oder Install-Pfad; Windows-Tests fährt die PR-CI.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
