@@ -1,5 +1,5 @@
 # Test-Lücken im Monitoring (klein-tests-monitoring-11) — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-monitoring-11 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-monitoring-11 · Review: pro Task
 Spec: docs/features/klein-tests-monitoring-11.md (Roadmap R-2239, R-2251, R-2253, R-2293, R-2393)
 Heavy: none — nur Testcode des Monitoring-Dienstes
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -41,8 +41,10 @@ Beweis: Testcode-Audit 2026-12-09 TMA-05 · Dedup-Key: ref:monitoring:test_alert
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alerter_cooldown.py
 Doku: keine (nur Testcode)
 
-### T5 — Ping mit RTT 0.0 schreibt die Metrik (R-2393)  [ ]
+### T5 — Ping mit RTT 0.0 schreibt die Metrik (R-2393)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_ping.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ping.py) @9d1071fbd 2026-12-29T11:22:11+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-11/T5.verdict.json)
 Änderung: Ein Test: antwortet der Ping mit `time=0.0 ms`, trägt das Ergebnis `ping_rtt_ms: 0.0`.
 Beweis: app/checkers/ping.py:61-66 · Dedup-Key: ref:monitoring:test_ping.py:r-2393
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ping.py
