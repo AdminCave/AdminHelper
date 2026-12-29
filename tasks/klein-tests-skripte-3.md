@@ -1,5 +1,5 @@
 # Skript-Tests aus dem Audit, Teil 3 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-skripte-3 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-skripte-3 · Review: am Ende
 Spec: docs/features/klein-tests-skripte-3.md (Roadmap R-0596, R-2367, R-2371)
 Heavy: linux-full — desktop_e2e_connect.sh laeuft nur im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
