@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-24 — Lücken in den Prüf- und Laufskripten — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-24 · Review: pro Task
+Status: erledigt · Branch: feature/kern-harness-24 · Review: pro Task
 Spec: docs/features/kern-harness-24.md (Roadmap R-1805, R-1806, R-1807, R-1808, R-1809, R-1810, R-1814, R-1856, R-1860, R-1934, R-2420, R-2517, R-2518, R-2530)
 Heavy: none — hermetische Tests decken die Skripte; der nächste Sammellauf fährt sie ohnehin
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
