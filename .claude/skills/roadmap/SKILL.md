@@ -87,7 +87,8 @@ geändert (Kevin fragen, ob sein Editor offen ist; nicht wiederholen, bis er es 
      Bedingung erfüllt, nennt „Als Nächstes“ (und der AH-STATUS) die Zeile unter „Wieder fällig“; der Status
      bleibt, die Session legt sie Kevin in der nächsten Triage vor.
    - **REG**: die Annehmen-Option heißt „Annehmen, Regression bestätigt" und setzt
-     `status R-nnnn geplant --note "Kevin <JJJJ-MM-TT>: Regression bestätigt"` — der Haken ist die Notiz.
+     `status R-nnnn geplant --note "Kevin <JJJJ-MM-TT>: angenommen, Regression bestätigt"` — der Haken ist die
+     Notiz.
      Hält Kevin sie für nicht reproduziert: Ablehnen mit diesem Grund.
    Empfehlung, in dieser Reihenfolge: SEC/REG/BUG mit Beweis → Annehmen · „Beweis fehlt"
    → Zurückstellen · abgelaufenes REF/IDEE (`Ablauf` vorbei) → Ablehnen, Grund

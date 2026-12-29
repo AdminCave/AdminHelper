@@ -758,7 +758,8 @@ python3 scripts/dev/roadmap.py stats [--days 30]
   schon, ist das Exit 4 mit ihrer ID, und ein leerer Commit `roadmap: dedup <key> -> R-nnnn`
   haelt die Weigerung fuer `stats` fest.
 - `status` setzt den Status und verschiebt die Zeile in den Abschnitt, der zu ihm gehoert.
-  Erlaubt sind nur die Uebergaenge der Tabelle `TRANSITIONS` im Skript (sonst Exit 2);
+  Erlaubt sind nur die Uebergaenge der Tabelle `TRANSITIONS` im Skript (sonst Exit 2); eine
+  `blockiert`-Zeile ohne Ledger (Kevins Handarbeit) schliesst direkt nach `abgeschlossen`;
   derselbe Status erneut sortiert eine falsch abgelegte Zeile ein und macht aus einem Alias
   das Wort. `--note` ersetzt die Notiz in Klammern, `--clear-note` leert sie; ohne beide bleibt sie
   stehen, denn sie traegt oft Kevins Wort, das `approve` sucht (R-0438). Nur wer eine Zeile aus
@@ -789,6 +790,10 @@ python3 scripts/dev/roadmap.py stats [--days 30]
   Schreiben der Datei.
 - `approve` ist `geplant` -> `freigegeben`, die Freigabe, die die Session nach dem Plan-Commit von `/feature-plan`
   setzt (CLAUDE.md §4); `--revoke` nimmt sie zurueck. Beide lassen die Notiz der Zeile stehen.
+  Es verlangt die Spalte `Ledger`, den Branch `feature/<slug>` und Kevins Wort in der Notiz: einen mit `; ` getrennten
+  Abschnitt, der mit `Kevin JJJJ-MM-TT:` beginnt und `angenommen` oder `diktiert` sagt (R-1807); für eine BUG- oder
+  REF-Zeile eines `klein-`-Zugs genügt `Dauerauftrag Kevin JJJJ-MM-TT`. Dasselbe verlangt `status`, wenn es eine Zeile
+  aus `geplant` oder `blockiert` nach `freigegeben` oder `aktiv` setzt (R-1814).
 - `sync` fragt `gh pr list --state merged`: eine Zeile im Status `pr`, deren PR-Spalte nur
   gemergte PRs nennt, wird `abgeschlossen <Merge-Tag> (PR #n)`. Eine Zeile in einem anderen
   Status (etwa eine Stufe mit mehreren PRs, noch `aktiv`) meldet es nur; `sync` ueberspringt
