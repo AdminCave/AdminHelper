@@ -20,3 +20,11 @@ Review: am Ende (Branch-Review)
 Änderung: `errorDetail` stellt jeder `msg` den Feldnamen aus `loc` voran (ohne das erste Segment `body`/`query`/`path`), ohne Feld bleibt die `msg` allein (R-0720).
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: changelog.d/klein-ui-web-2.md
+
+### T3 — Web-UI-Doku und Test-Nits (Abschlussprüfung)  [x]
+Komponente: web · Dateien: docs/developer/webui.html, docs/en/developer/webui.html, changelog.d/klein-ui-web-2.md, apps/web/src/lib/utils/storage.test.ts, apps/web/src/lib/api/client.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips @2b2e7bcf2 2026-12-29T15:30:42+01:00
+Review: am Ende (Branch-Review)
+Änderung: Die Doku des API-Wrappers nennt Feldnamen bei 422, die uebersetzten Meldungen und die Sprachwahl; der Storage-Test erwartet die neue Regel, ein Test prueft eine Meldung auf Deutsch (R-0720).
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: docs/developer/webui.html, docs/en/developer/webui.html

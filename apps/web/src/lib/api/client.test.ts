@@ -558,6 +558,18 @@ describe('http client error messages', () => {
     expect(await messageOf(body)).toBe('steps.0.url: missing; whole body; no loc');
   });
 
+  // R-0720: the client's own messages follow the chosen language.
+  it('words an unreadable body in German', async () => {
+    vi.stubGlobal('localStorage', createLocalStorageStub({ adminhelper_language: 'de' }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('not json', { status: 200 }))),
+    );
+    const { http } = await importClient();
+    const err = await http.get('/api/hooks').catch((e: unknown) => e);
+    expect((err as ApiError).message).toBe('Die Antwort des Servers ist nicht lesbar');
+  });
+
   it('keeps a string detail as it is', async () => {
     expect(await messageOf({ detail: 'Hook nicht gefunden' }, 404)).toBe('Hook nicht gefunden');
   });
