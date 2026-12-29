@@ -201,6 +201,12 @@ Regelsatz ist ruffs Standard (seit 0.16, mit 0.17.4 rund 400 Regeln) ohne eigene
 Scope-Prüfer als Default-Argument (`lint.flake8-bugbear.extend-immutable-calls`, B008).
 Eine neue Regel stellt man dort ab, nicht per `per-file-ignores`.
 
+Groesse und Komplexitaet sind ein Ratchet: `C901`/`PLR0915` in `ruff.toml`, `too_many_lines` und
+`cognitive_complexity` in `apps/desktop/src-tauri/clippy.toml`, `max-lines`, `max-lines-per-function`
+und `complexity` in den beiden `eslint.config.js`. Jede Grenze ist der heutige Hoechstwert. Wer die
+groesste Funktion oder Datei aufteilt, senkt die Grenze im selben Commit auf den neuen Hoechstwert;
+angehoben wird sie nur mit Grund daneben. Go hat kein solches Gate.
+
 `scripts/tests/run.sh` lintet dieselben Pfade — die drei Komponenten im Schritt
 `ruff`, ganz `scripts/` im Schritt `ruff-vm` (Key `scripts`; die Id stammt aus der
 Zeit, als er nur `scripts/vm` abdeckte) — und findet ruff auch dann, wenn es nicht

@@ -55,4 +55,20 @@ export default [
       'svelte/no-at-html-tags': 'error',
     },
   },
+  // Size and complexity as a ratchet (R-0726): each limit is today's largest value. Whoever
+  // splits the largest one lowers the limit; raise one only with the reason beside it. Not for
+  // tests and mockups: a describe block is one function.
+  {
+    ignores: ['**/*.test.ts', 'src/test/**', 'src/mockups/**'],
+    rules: {
+      'max-lines': ['error', { max: 1292 }], // terminals.ts
+      'max-lines-per-function': ['error', { max: 85 }], // MonChart.svelte
+      complexity: ['error', { max: 51 }], // ExceptionDialog.svelte
+    },
+  },
+  {
+    // Data, not logic: one line per string or field.
+    files: ['src/lib/i18n/dictionaries.ts', 'src/lib/api/types.ts'],
+    rules: { 'max-lines': 'off' },
+  },
 ];
