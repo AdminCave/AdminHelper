@@ -68,7 +68,7 @@ describe('storage helpers', () => {
     expect(getterHits).toBeGreaterThan(0);
 
     const { language } = await import('$lib/i18n');
-    const expected = (navigator.language || '').substring(0, 2) === 'en' ? 'en' : 'de';
+    const expected = (navigator.language || '').substring(0, 2) === 'de' ? 'de' : 'en';
     expect(get(language)).toBe(expected);
   });
 });

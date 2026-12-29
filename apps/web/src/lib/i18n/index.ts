@@ -13,7 +13,7 @@ function detect(): Language {
   const stored = storageGet('adminhelper_language');
   if (stored === 'de' || stored === 'en') return stored;
   const nav = typeof navigator !== 'undefined' ? (navigator.language || '').substring(0, 2) : '';
-  return nav === 'en' ? 'en' : 'de';
+  return nav === 'de' ? 'de' : 'en';
 }
 
 const _language = writable<Language>(detect());

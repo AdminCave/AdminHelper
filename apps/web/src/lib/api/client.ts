@@ -156,7 +156,7 @@ async function tryRefresh(): Promise<RefreshOutcome> {
 function authFailed(outcome: RefreshOutcome): never {
   if (outcome === 'unanswered') throw new ApiError(503, tNow('error.unreachable'));
   onAuthFailure?.();
-  throw new ApiError(401, 'Session expired');
+  throw new ApiError(401, tNow('error.sessionExpired'));
 }
 
 // A 401 on the sign-in routes carries their own answer (wrong credentials, no cookie); the own
@@ -180,7 +180,7 @@ async function request<T>(
 
   if (res.status === 401 && refreshesOn401(path)) {
     const outcome = started === session ? await tryRefresh() : 'refused';
-    if (started !== session) throw new ApiError(401, 'Session expired');
+    if (started !== session) throw new ApiError(401, tNow('error.sessionExpired'));
     if (outcome === 'renewed' && accessToken) {
       headers.Authorization = `Bearer ${accessToken}`;
       res = await fetchWithTimeout(path, { method, headers, body: jsonBody }, opts?.timeoutMs);
@@ -209,25 +209,34 @@ async function request<T>(
   // A 2xx promises a T. A body that could not be read — cut off by a reload
   // mid-transfer, or not JSON at all — is not one: as null it reached the list
   // pages and crashed them on `.length` (R-0107). A JSON null stays null.
-  if (unreadable) throw new ApiError(res.status, 'Invalid response body');
+  if (unreadable) throw new ApiError(res.status, tNow('error.invalidResponse'));
 
   return data as T;
 }
 
 // The message of an error body: a string detail as it is, or a 422 in the format the
 // OpenAPI promises (HTTPValidationError, R-0207), a list of {loc, msg, type}, as its msg
-// texts. Anything else has no message of its own.
+// texts, each behind the field of its loc (R-0720). Anything else has no message of its own.
 function errorDetail(data: unknown): string | null {
   if (!data || typeof data !== 'object' || !('detail' in data)) return null;
   const { detail } = data;
   if (typeof detail === 'string') return detail;
   if (!Array.isArray(detail)) return null;
   const msgs = detail
-    .map((d: unknown) =>
-      d && typeof d === 'object' && 'msg' in d && typeof d.msg === 'string' ? d.msg : null,
-    )
+    .map((d: unknown) => {
+      if (!d || typeof d !== 'object' || !('msg' in d) || typeof d.msg !== 'string') return null;
+      const field = fieldName(d);
+      return field ? `${field}: ${d.msg}` : d.msg;
+    })
     .filter((m): m is string => m !== null);
   return msgs.length ? msgs.join('; ') : null;
+}
+
+// The first segment of a loc names the part of the request (body, query, path), the rest the
+// field; a loc of the part alone names none.
+function fieldName(entry: object): string {
+  if (!('loc' in entry) || !Array.isArray(entry.loc)) return '';
+  return entry.loc.slice(1).join('.');
 }
 
 // The stable code of an error body (R-0664), only in the form the server promises.
@@ -261,7 +270,7 @@ export async function requestRaw(path: string): Promise<Response> {
   let res = await doFetch();
   if (res.status === 401 && refreshesOn401(path)) {
     const outcome = started === session ? await tryRefresh() : 'refused';
-    if (started !== session) throw new ApiError(401, 'Session expired');
+    if (started !== session) throw new ApiError(401, tNow('error.sessionExpired'));
     if (outcome === 'renewed' && accessToken) {
       res = await doFetch();
     } else {

@@ -86,8 +86,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <th>{$t('label.name')}</th>
               <th>{$t('label.type')}</th>
               <th>{$t('frp.status.connections')}</th>
-              <th>Traffic In</th>
-              <th>Traffic Out</th>
+              <th>{$t('frp.status.trafficIn')}</th>
+              <th>{$t('frp.status.trafficOut')}</th>
             </tr>
           </thead>
           <tbody>
@@ -97,7 +97,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <td>
                   <span class="state">
                     <Dot st={online ? 'ok' : 'crit'} />
-                    {online ? 'Online' : 'Offline'}
+                    {online ? $t('frp.status.online') : $t('frp.status.offline')}
                   </span>
                 </td>
                 <!-- frps knows the proxy as "{server-id}.{tunnel-id}" (R-1210): the tunnel's name reads. -->
