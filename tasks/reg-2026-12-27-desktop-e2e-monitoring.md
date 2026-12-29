@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # Regression desktop_e2e_monitoring (2026-12-27) — Task-Ledger
-Status: bereit · Branch: feature/reg-2026-12-27-desktop-e2e-monitoring · Review: am Ende
+Status: erledigt · Branch: feature/reg-2026-12-27-desktop-e2e-monitoring · Review: am Ende
 Spec: Roadmap R-2640 (Quelle: Sammellauf 2026-12-27-0130)
 Heavy: linux-full — der Schritt ist im Sammellauf rot; der Fix beweist sich vor dem Merge auf einer Box (`bash scripts/tests/run.sh all --strict --step "desktop_e2e_monitoring"`)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
