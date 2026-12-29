@@ -104,10 +104,11 @@ Deshalb gibt es zwei Antworten auf „läuft der Check?“:
 
 - **`runs` (SQL) und `check_runs` (ein Check):** Spalte `enabled` an, kein `_SKIP`, `skipped_by` leer. Danach richten sich
   Listen und Scheduler. Die Marke ist ein Zwischenspeicher, höchstens eine Minute alt.
-- **`runs_now` (ein Check):** wertet die aktiven Skips jetzt aus. Vier Stellen fragen es und verwerfen sonst: vor dem
-  Lauf (`_load_run`), beim Schreiben des Ergebnisses unter der Sperre (`_apply_locked`, `_evaluate_push_check`) und vor
-  der Meldung (`_claim_transition`). Ein Server geht genau zum Fensterbeginn aus; ein Lauf, der da noch unterwegs ist,
-  setzte sonst jede Nacht einen Alarm. Beim Schalter gibt es dieselbe Lücke heute schon.
+- **`running_now` (live):** wertet die aktiven Skips jetzt aus. Vier Stellen fragen es und verwerfen sonst: vor dem
+  Lauf (`_load_run`), beim Schreiben seines Ergebnisses unter der Sperre (`_apply_locked`), bei der Auswahl der Checks
+  eines Berichts (`_push_checks`) und vor der Meldung (`_claim_transition`, Sammelmeldung). Ein Server geht genau zum
+  Fensterbeginn aus; ein Lauf, der da noch unterwegs ist, setzte sonst jede Nacht einen Alarm. Beim Schalter gibt es
+  dieselbe Lücke heute schon.
 
 `exception_sync.settle(db, now)` vergleicht je Check die engste aktive Skip-Ausnahme mit der Marke und führt sie nach:
 
