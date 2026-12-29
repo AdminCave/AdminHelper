@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-frp-20 — frps-Supervisor und seine Tests in Teile zerlegt — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-20 · Review: pro Task
+Status: aktiv · Branch: feature/kern-frp-20 · Review: pro Task
 Spec: docs/features/kern-frp-20.md (Roadmap R-0730)
 Heavy: linux-full — frps-Image, Tunnel-Weg
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -26,6 +26,20 @@ Review: approve (.ah-out/review/kern-frp-20/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py tests/test_frps_supervisor_copy.py tests/test_frps_supervisor_loop.py tests/test_frps_supervisor_dashboard.py tests/test_frps_supervisor_users.py tests/test_frps_supervisor_image.py tests/test_frps_supervisor_policy.py tests/test_frps_policy_image.py tests/test_frps_policy_live.py tests/test_compose_frps.py tests/test_release_images.py tests/test_ci_changes.py
 Beweis: wc -l apps/server/tests/test_frps_supervisor.py = 2848 @91e4c38b3 · Dedup-Key: ref:frps:frps-supervisor.sh:large-bash-supervisor
 Doku: keine — nur Tests
+
+### T3 — Leser des Supervisors im Server (R-0730)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_frp_extra_config.py, apps/server/app/modules/frp/startup_checks.py, apps/server/app/modules/frp/proxy_status.py, apps/server/app/modules/frp/schemas.py, docker-compose.yml, docs/features/kern-frp-20.md
+Änderung: Der Test der erlaubten Schlüssel liest das Hauptskript samt Teilen; Kommentare nennen den Teil, in dem die Funktion steht.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_extra_config.py tests/test_compose_frps.py
+Beweis: verify.sh server -- tests/test_frp_extra_config.py @f5b4722c9: 34 failed, 86 passed (Abschlussprüfung)
+Doku: keine — nur Kommentare und Tests
+
+### T4 — Leser des Supervisors im Web (R-0730)  [ ]
+Komponente: web · Dateien: apps/web/src/pages/Frp.test.ts
+Änderung: Der Test der Status-Codes liest das Hauptskript samt Teilen.
+Verify: bash scripts/dev/verify.sh web --strict
+Beweis: apps/web/src/pages/Frp.test.ts:72 @f5b4722c9 (Abschlussprüfung, security: 9 statt 23 Codes)
+Doku: keine — nur ein Test
 
 ## Entscheidungen
 - Kevin 2026-12-29: angenommen, gesourcte Bash-Teile, kein Python.
