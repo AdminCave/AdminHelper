@@ -1,0 +1,56 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-desktopui-8 — Dialoge und Formulare des Desktops auf einen Stand — Task-Ledger
+Status: geplant · Branch: feature/kern-desktopui-8 · Review: pro Task
+Spec: docs/features/kern-desktopui-8.md (Roadmap R-0714, R-0715, R-0716, R-0717, R-2208, R-2210, R-2212)
+Heavy: linux-full — Dialoge des Desktops samt ihrer Live-Specs, zwei Commands entfallen
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Passwort, Einstellungen und Verbindungs-Editor auf Modal (R-0714, R-0715)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/PasswordPrompt.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte
+Änderung: Die drei Dialoge nutzen `Modal` mit Titel, Fokusfalle und Rückgabe des Fokus; die Formulare entstehen je Öffnen neu. Die Live-Specs ziehen mit.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Beweis: apps/desktop/ui/src/components/ConnectionEditor.svelte:237 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:dialogs:custom-overlays
+Doku: changelog.d/kern-desktopui-8.md
+
+### T2 — Server-, Verbindungs-, Tunnel- und Playbook-Dialog auf Modal (R-0714, R-0715)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte
+Änderung: Wie T1; Löschen fragt über `confirmDialog` statt über einen zweiten Klick.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Beweis: apps/desktop/ui/src/components/infra/ServerModal.svelte:130 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:dialogs:custom-overlays
+Doku: changelog.d/kern-desktopui-8.md
+
+### T3 — Monitoring-Formulare je Öffnen neu, stabile Keys (R-0715)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplateModal.svelte, apps/desktop/ui/src/components/monitoring/AlertRuleModal.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte, apps/desktop/ui/src/components/monitoring/DiskOverridesField.svelte
+Änderung: Kein Formular füllt sich mehr per `$effect`; Karten tragen eine lokale Kennung, `DiskOverridesField` braucht `seededFrom` nicht mehr.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Beweis: apps/desktop/ui/src/components/monitoring/MonitoringTemplateModal.svelte:89 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:modals:effect-form-seeding
+Doku: keine — kein sichtbares Verhalten
+
+### T4 — Gemeinsame Prüfung, Check-Felder und Zeit-Helfer, Fehler am Feld (R-0716, R-2210, R-2212)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/serverConnection.ts, apps/desktop/ui/src/lib/models/monitorCheck.ts, apps/desktop/ui/src/lib/models/monitorTemplate.ts, apps/desktop/ui/src/components/monitoring/CheckDefFields.svelte, apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplateModal.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte, apps/desktop/ui/src/components/monitoring/AlertRuleModal.svelte
+Änderung: Eine Prüfung für beide Verbindungs-Editoren, ein Satz Vorgaben, ein Feldblock für Check und Vorlage, ein Modul für Ortszeit; leere Zahlfelder bleiben leer und werden am Feld bemängelt.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Beweis: apps/desktop/ui/src/lib/models/serverConnection.ts:92 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:editors:duplicated-validation
+Doku: changelog.d/kern-desktopui-8.md
+
+### T5 — Verlauf lädt nach, ehrliche Prognose und Ladezustand (R-2208)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte
+Änderung: Der Verlauf lädt mit jeder Aktualisierung der Seite nach; „voll in N Tagen“ braucht mindestens 24 Stunden Messung; „Keine Daten“ erscheint erst, wenn geladen ist.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Beweis: apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte:122 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:historypanel.svelte:audit-2026-12-09-uim-16
+Doku: changelog.d/kern-desktopui-8.md
+
+### T6 — Tote Commands und toter UI-Code (R-0717)  [ ]
+Komponente: desktop · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/proxy.rs, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/bridge/ipc.inventory.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/session.ts, apps/desktop/ui/package.json, apps/desktop/ui/package-lock.json
+Änderung: `check_server_cert`, `start_tunnel`, die Monitoring-Filter, `isAuthenticated` und `@tauri-apps/plugin-shell` (JS) entfallen; der Inventartest zählt nur Aufrufer außerhalb von `bridge/`.
+Verify: bash scripts/dev/verify.sh desktop --strict
+Beweis: apps/desktop/ui/src/lib/bridge/index.ts:160 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:bridge:dead-ipc-commands
+Doku: keine — kein sichtbares Verhalten
+
+## Entscheidungen
+- Kevin 2026-12-29: alle Zeilen angenommen.
+- 2026-12-29: `Login` und `RdpSession` bleiben: die Anmeldung ist eine Seite, die Sitzung nutzt `Modal` schon.
