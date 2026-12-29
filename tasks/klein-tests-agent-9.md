@@ -1,5 +1,5 @@
 # Agent-Tests: Restlücken — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-agent-9 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-agent-9 · Review: pro Task
 Spec: docs/features/klein-tests-agent-9.md (Roadmap R-0597, R-0789, R-2261, R-2335)
 Heavy: none — Unit-Tests und Test-Nähte, kein Stack-, PKI- oder Install-Pfad; Windows-Tests fährt die PR-CI.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Review: approve (.ah-out/review/klein-tests-agent-9/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
-### T5 — WMI: Panic im Abfrage-Goroutine wird Fehler (R-2335)  [ ]
+### T5 — WMI: Panic im Abfrage-Goroutine wird Fehler (R-2335)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/wmi_windows.go, apps/agent/internal/probe/wmi_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @f348fd0c0 2026-12-29T12:36:07+01:00
+Review: approve (.ah-out/review/klein-tests-agent-9/T5.verdict.json)
 Änderung: Naht um `wmi.QueryNamespace`; Windows-Test, dass eine Panic darin als Fehler der Abfrage zurückkommt.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine Test-Naht)

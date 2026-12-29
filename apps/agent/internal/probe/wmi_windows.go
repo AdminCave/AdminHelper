@@ -26,6 +26,9 @@ const (
 // hung provider costs one goroutine, not one per interval.
 var wmiSlot = make(chan struct{}, 1)
 
+// queryNamespace is a seam: a WMI call does not panic on demand.
+var queryNamespace = wmi.QueryNamespace
+
 // run reads q into dst, a pointer to a slice of structs. dst changes only on success: a
 // query that outlives ctx keeps writing into its own copy.
 func (q wmiQuery) run(ctx context.Context, dst any) error {
@@ -42,7 +45,7 @@ func (q wmiQuery) run(ctx context.Context, dst any) error {
 	done := make(chan error, 1)
 	go func() {
 		defer func() { <-wmiSlot }()
-		done <- recovered(func() error { return wmi.QueryNamespace(query, rows.Interface(), q.namespace) })
+		done <- recovered(func() error { return queryNamespace(query, rows.Interface(), q.namespace) })
 	}()
 	select {
 	case err := <-done:
