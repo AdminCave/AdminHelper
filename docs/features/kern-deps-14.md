@@ -13,7 +13,8 @@ zvariant 5.15.2.
 **Ziel:** die drei Pakete samt ihrer eigenen Abhängigkeiten im Lockfile heben, sonst nichts. **Nicht-Ziele:**
 Änderungen an `Cargo.toml`, andere Aktualisierungen.
 
-**Risiken:** die Schwachstellen betreffen nur Linux (D-Bus), das Lockfile ändert sich auch für Windows (`windows-sys`); Schlüsselbund, Benachrichtigungen und Einzelinstanz fahren im
-Sammellauf mit der echten GUI. Rollback: Revert des Commits.
+**Risiken:** die Schwachstellen betreffen nur Linux (D-Bus), das Lockfile ändert sich auch für Windows (`windows-sys`);
+Schlüsselbund, Benachrichtigungen und Einzelinstanz fahren im Sammellauf mit der echten GUI. Rollback: Revert des
+Commits.
 
 **Doku-Impact:** keine Seite, nur das Changelog-Fragment.

@@ -22,7 +22,7 @@ def _headers(client):
 
 
 def _rows(db):
-    return db.query(AuditLog).filter(AuditLog.action == ACTION).all()
+    return db.query(AuditLog).filter(AuditLog.action == ACTION).order_by(AuditLog.id).all()
 
 
 def _cells(row):
