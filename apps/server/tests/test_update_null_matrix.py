@@ -13,6 +13,7 @@ from app.modules.ansible.schemas import PlaybookUpdate
 from app.modules.connections.schemas import ConnectionUpdate
 from app.modules.frp.schemas import FrpServerConfigUpdate, FrpTunnelUpdate
 from app.modules.hooks.schemas import HookUpdate
+from app.modules.notifications.incidents import ingest
 from app.modules.notifications.schemas import (
     MuteRequest,
     NotificationPrefsUpdate,
@@ -22,6 +23,9 @@ from app.modules.notifications.schemas import (
 )
 from app.modules.servers.schemas import ServerUpdate
 from app.modules.users.schemas import UserUpdate
+
+from .test_notification_incident_api import API, _incidents
+from .test_notification_incidents import _at, _check
 
 
 def _post(client, url, body):
@@ -39,9 +43,16 @@ def _crud(url, body, detail=True):
 
 
 def _frp_config(client):
-    return _post(
-        client, "/api/frp/server-config", {"name": "frps-null", "server_addr": "192.0.2.10"}
-    )
+    body = {
+        "name": "frps-null",
+        "server_addr": "192.0.2.10",
+        "vhost_https_port": 8443,
+        "subdomain_host": "example.org",
+        "max_ports_per_client": 5,
+        "dashboard_port": 7500,
+        "dashboard_user": "admin",
+    }
+    return _post(client, "/api/frp/server-config", body)
 
 
 def _server_config(client):
@@ -58,6 +69,9 @@ def _tunnel(client):
         "tunnel_type": "stcp",
         "protocol": "ssh",
         "local_port": 22,
+        "label": "l",
+        "visitor_port": 6022,
+        "tags": ["a"],
     }
     url = "/api/frp/tunnels"
     one = f"{url}/{_post(client, url, body)['id']}"
@@ -75,12 +89,33 @@ def _server_mute(client):
 
 
 RESOURCES = {
-    "server": (ServerUpdate, _crud("/api/servers", {"name": "srv-null", "tags": ["a"]})),
+    "server": (
+        ServerUpdate,
+        _crud(
+            "/api/servers",
+            {
+                "name": "srv-null",
+                "hostname": "192.0.2.20",
+                "os_type": "linux",
+                "tags": ["a"],
+                "notes": "n",
+            },
+        ),
+    ),
     "connection": (
         ConnectionUpdate,
         _crud(
             "/api/connections",
-            {"kind": "ssh", "name": "c-null", "host": "192.0.2.1"},
+            {
+                "kind": "ssh",
+                "name": "c-null",
+                "label": "l",
+                "host": "192.0.2.1",
+                "port": 22,
+                "username": "u",
+                "notes": "n",
+                "tags": ["a"],
+            },
             detail=False,
         ),
     ),
@@ -90,13 +125,22 @@ RESOURCES = {
     ),
     "hook": (
         HookUpdate,
-        _crud("/api/hooks", {"name": "h-null", "hook_type": "webhook", "script": "x = 1"}),
+        _crud(
+            "/api/hooks",
+            {"name": "h-null", "description": "d", "hook_type": "webhook", "script": "x = 1"},
+        ),
     ),
     "playbook": (
         PlaybookUpdate,
         _crud(
             "/api/ansible/playbooks",
-            {"name": "p-null", "filename": "p-null.yml", "content": "- hosts: all\n"},
+            {
+                "name": "p-null",
+                "filename": "p-null.yml",
+                "description": "d",
+                "tags": ["a"],
+                "content": "- hosts: all\n",
+            },
         ),
     ),
     "frp-server-config": (FrpServerConfigUpdate, _server_config),
@@ -150,3 +194,17 @@ def test_null_for_one_field_never_breaks_the_resource(test_client, admin_headers
     if resource in LISTED:
         rows = client.get(reads[0]).json()
         assert url.rsplit("/", 1)[1] in [str(row["id"]) for row in rows], rows
+
+
+# The mute of an incident needs one that an event raised, which no route of the API creates.
+@pytest.mark.parametrize("field", list(MuteRequest.model_fields))
+def test_null_for_one_field_of_an_incident_mute(test_client, db_session, admin_headers, field):
+    ingest(db_session, _check("critical"), now=_at(0))
+    (incident,) = _incidents(db_session)
+    client = TestClient(test_client.app, raise_server_exceptions=False, headers=admin_headers)
+
+    res = client.put(f"{API}/incidents/{incident.id}/mute", json={field: None})
+
+    assert res.status_code < 500, res.text
+    assert res.status_code not in (401, 403, 404, 405), res.text
+    assert client.get(API).status_code == 200

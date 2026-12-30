@@ -49,6 +49,8 @@ def _clean_scheduler():
     yield
     scheduler.remove_all_jobs()
     _unreadable_warned.clear()
+    # The scheduler is the process's: one left running would be found by every later test.
+    # One that ran before this test belongs to whoever started it.
     if started:
         scheduler.shutdown(wait=False)
 

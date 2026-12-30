@@ -12,8 +12,9 @@ bound in its model, and an entry whose field has one now (or is gone) is removed
 """
 
 _METHODS = {"get", "put", "post", "delete", "patch", "options", "head", "trace"}
-# The formats whose parser bounds the length itself; `password`, `uri` or `path` do not.
-_BOUNDED_FORMATS = {"date", "date-time", "time", "uuid"}
+# The formats whose parser bounds the length itself; `password`, `uri` or `path` do not, and
+# neither do `date-time` and `time`: pydantic takes any number of fraction zeros.
+_BOUNDED_FORMATS = {"date", "uuid"}
 
 
 def _unbounded(spec: dict) -> list[str]:
@@ -93,6 +94,8 @@ _KNOWN_UNBOUNDED = frozenset(
         "POST /api/servers.name",
         "POST /api/servers.tags",
         "POST /api/servers.tags[]",
+        "PUT /api/notifications/incidents/{incident_id}/mute.until",
+        "PUT /api/notifications/server-mutes/{server_id}.until",
         "PUT /api/ansible/playbooks/{playbook_id}.content",
         "PUT /api/ansible/playbooks/{playbook_id}.description",
         "PUT /api/ansible/playbooks/{playbook_id}.filename",
@@ -196,6 +199,7 @@ def test_the_lint_sees_an_unbounded_string_and_list():
         "POST /x.a",
         "POST /x.b[]",
         "POST /x.c",
+        "POST /x.f",
         "POST /x.g.i",
         "POST /x.h{}",
         "POST /x.j",

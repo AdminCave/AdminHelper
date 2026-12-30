@@ -125,16 +125,23 @@ def _failing_monitoring(monkeypatch, error):
 
 
 @pytest.mark.parametrize(
-    "error",
-    [httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol],
+    "error,status",
+    [
+        (httpx.ConnectError, 502),
+        (httpx.ConnectTimeout, 504),
+        (httpx.PoolTimeout, 504),
+        (httpx.UnsupportedProtocol, 502),
+    ],
 )
-def test_unsent_forward_is_not_audited(test_client, db_session, admin_user, monkeypatch, error):
+def test_unsent_forward_is_not_audited(
+    test_client, db_session, admin_user, monkeypatch, error, status
+):
     # Nothing reached the monitoring, so nothing changed: no row, however the proxy answers
-    # the browser (500 today; R-0655 may turn it into a 502). Counterpart: the test below.
+    # the browser. Counterpart: the test below.
     _failing_monitoring(monkeypatch, error)
     client = TestClient(test_client.app, raise_server_exceptions=False)
     r = client.put("/api/monitoring/checks/c1", json={}, headers=_headers(client))
-    assert r.status_code >= 500, r.text
+    assert r.status_code == status, r.text
     assert _proxy_rows(db_session) == []
 
 
@@ -262,11 +269,16 @@ def test_without_a_bound_actor_the_forward_names_none(
     assert "x-ah-actor-id" not in seen[0] and "x-ah-actor-name" not in seen[0]
 
 
-@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError])
-def test_failed_read_is_not_audited(test_client, db_session, admin_user, monkeypatch, error):
+@pytest.mark.parametrize(
+    "error,status",
+    [(httpx.ReadTimeout, 504), (httpx.ReadError, 502), (httpx.RemoteProtocolError, 502)],
+)
+def test_failed_read_is_not_audited(
+    test_client, db_session, admin_user, monkeypatch, error, status
+):
     # A read changes nothing, however it fails. Counterpart of the `error` row of a write above.
     _failing_monitoring(monkeypatch, error)
     client = TestClient(test_client.app, raise_server_exceptions=False)
     r = client.get("/api/monitoring/status", headers=_headers(client))
-    assert r.status_code >= 500, r.text
+    assert r.status_code == status, r.text
     assert _proxy_rows(db_session) == []
