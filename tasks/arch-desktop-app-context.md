@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # arch-desktop-app-context — Desktop: Workspace und Keyring als expliziter AppContext — Task-Ledger
-Status: erledigt · Branch: feature/arch-desktop-app-context · Review: pro Task
+Status: aktiv · Branch: feature/arch-desktop-app-context · Review: pro Task
 Spec: docs/features/arch-desktop-app-context.md (Roadmap R-0710)
 Heavy: linux-full — Anmeldung, Enrollment, Tunnel und RDP der Desktop-Journeys laufen über den neuen Kontext
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -59,9 +59,17 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/developer/desktop.html DE+EN
 Abhängt von: T4
 
+### T6 — Purge-Zweig aus `main()` in eine eigene Funktion  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/main.rs
+Änderung: `main` begrenzt seit R-0726 die Länge einer Funktion (`clippy.toml`, 229 Zeilen, so lang ist `main()` dort); mit der Verdrahtung des Kontexts hat `main()` nach dem Basis-Merge 232. Der Purge-Zweig in `setup` (Purge fahren, Ergebnis loggen, mit dem Exit-Code enden) wird `purge_and_exit(&AppContext, …) -> !`, ohne geändertes Verhalten: gleiche Log-Zeilen, gleiche Exit-Codes, der Kontext und damit die Sperre des Workspace leben bis zum Prozessende.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (interner Umbau ohne geändertes Verhalten)
+Abhängt von: T5
+
 ## Entscheidungen
 - 2026-12-27 Plan: expliziter Parameter `&AppContext` statt Kontext im `SessionState` — die Abhängigkeit steht in der Signatur, und Identität und TOFU brauchen den Kontext auch ohne Sitzung.
 - 2026-12-27 Plan: Identität, HTTP-Client und TOFU-Pins gehören in den Kontext — sie sind Abbilder des Keyrings; global antworteten sie einem Kontext mit dem Stand eines anderen.
 - 2026-12-27 T4: der Abbau von `workspace::{current,enter}`, der freien Keyring-Funktionen und der thread-lokalen Nähte wandert aus T5 hierher — mit dem letzten Aufrufer sind sie toter Code, und `clippy -D warnings` ist rot. In T5 bleiben `Held` im Kontext, der Quelltext-Test und die Doku.
 - 2026-12-27 T4/T5, ersetzte Tests: mit den ambienten Zugängen gehen die Tests, die nur sie prüften; jeder hat seinen Nachfolger am Kontext (gewollte Umstellung, keine Löschung ohne Ersatz). `keyring_store`: `each_thread_has_its_own_memory_keyring` und `the_memory_keyring_is_empty_again_after_its_guard` → `a_memory_keyring_shares_its_entries_with_its_clones_only`; `without_a_guard_a_test_reaches_no_store` → `a_context_without_a_keyring_reaches_no_store`. `workspace`: `current_without_a_workspace_is_an_error` → `context::the_launcher_has_no_workspace_and_no_workspace_dir`; `current_answers_the_entered_workspace_while_its_guard_lives` → `context::the_context_is_the_same_on_every_thread`; `a_process_takes_its_workspace_once` (T5) → `the_lock_is_held_as_long_as_any_clone_of_the_context_lives`.
 - 2026-12-27 Metrik nachher (`d6d320b9b`): 0 Aufrufe von `workspace::current()`, 0 Funktionsgruppen mit eigenem Testpfad; Rust-Suite 1194 passed (vorher 1189).
+- 2026-12-30 T6: `main()` teilen statt den Grenzwert in `clippy.toml` anheben — die Sperrklinke soll nur sinken; der Umbau kommt vor dem Basis-Merge, damit der Merge-Commit grün ist, und dieser senkt den Grenzwert auf die dann längste Funktion.
