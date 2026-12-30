@@ -1,5 +1,5 @@
 # klein-nachlese-53 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-53 · Review: am Ende
+Status: aktiv · Branch: feature/klein-nachlese-53 · Review: am Ende
 Spec: docs/features/klein-nachlese-53.md (Roadmap R-2674, R-2672, R-2670)
 Heavy: none — nur Server-Tests und eine Doku-Zeile
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -13,3 +13,9 @@ Beweis: ci.yml Lauf 52743640103 shard 4/4 @c2352a27e, `test_a_new_token_supersed
 Änderung: `_rows` sortiert nach `AuditLog.id`; die Null-Matrix füllt beim Anlegen die übrigen optionalen Felder, soweit die Ressource sie annimmt; die überlange Zeile in `kern-deps-14.md` auf 120 Zeichen umbrechen.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provision_token_audit.py tests/test_update_null_matrix.py
 Doku: keine (nur Tests und ein Umbruch)
+
+### T2 — Null-Matrix: die übrigen sechs optionalen Felder (R-2672)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_update_null_matrix.py
+Änderung: `options`, `trustCert`, `dashboard_password`, `auth_token`, `secret_key` und `is_admin` beim Anlegen füllen (Nit der Abschlussprüfung).
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_update_null_matrix.py
+Doku: keine (nur Tests)
