@@ -718,9 +718,17 @@ def test_frpc_takes_every_tunnel_form_of_the_generator(docker, tmp_path, case):
     assert result.returncode == 0, result.stdout + result.stderr
     # The check can fail: the same config with a port that is no number is refused.
     broken = _edit(toml, f"localPort = {tunnel.local_port}", 'localPort = "no port"')
-    assert _verify(docker, tmp_path, broken).returncode != 0
+    refused = _verify(docker, tmp_path, broken)
+    assert refused.returncode != 0
+    assert "localPort" in refused.stdout + refused.stderr
 
 
 def test_frpc_takes_the_visitor_config_of_the_generator(docker, tmp_path):
-    result = _verify(docker, tmp_path, _visitor_of_the_generator())
+    toml = _visitor_of_the_generator()
+    result = _verify(docker, tmp_path, toml)
     assert result.returncode == 0, result.stdout + result.stderr
+    # The check can fail here too: a bind port that is no number is refused.
+    broken = _edit(toml, f"bindPort = {_VISITOR_PORT}", 'bindPort = "no port"')
+    refused = _verify(docker, tmp_path, broken)
+    assert refused.returncode != 0
+    assert "bindPort" in refused.stdout + refused.stderr

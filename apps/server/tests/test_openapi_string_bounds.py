@@ -8,12 +8,15 @@ stands in `_KNOWN_UNBOUNDED` (R-2248).
 A string without `maxLength` and a list without `maxItems` let a client send any amount.
 The fields below are the ones that had no bound in the schema when this lint came in; some
 are held by a validator or by the route instead. The list only shrinks: a new field gets a
-bound in its model, and an entry whose field has one now (or is gone) is removed.
+bound in its model, and an entry whose field has one now (or is gone) is removed. The two
+`mute.until` entries came later, when `date-time` stopped counting as bounded: no constraint
+of the model holds there (`max_length` on a datetime raises `TypeError`), only a validator.
 """
 
 _METHODS = {"get", "put", "post", "delete", "patch", "options", "head", "trace"}
-# The formats whose parser bounds the length itself; `password`, `uri` or `path` do not.
-_BOUNDED_FORMATS = {"date", "date-time", "time", "uuid"}
+# The one format whose parser bounds the length itself. `password`, `uri` or `path` do not, and
+# neither do `date`, `date-time` and `time`: pydantic takes any number of fraction zeros.
+_BOUNDED_FORMATS = {"uuid"}
 
 
 def _unbounded(spec: dict) -> list[str]:
@@ -127,6 +130,8 @@ _KNOWN_UNBOUNDED = frozenset(
         "PUT /api/hooks/{hook_id}.event_triggers",
         "PUT /api/hooks/{hook_id}.event_triggers[]",
         "PUT /api/hooks/{hook_id}.schedule_interval",
+        "PUT /api/notifications/incidents/{incident_id}/mute.until",
+        "PUT /api/notifications/server-mutes/{server_id}.until",
         "PUT /api/servers/{server_id}.hostname",
         "PUT /api/servers/{server_id}.name",
         "PUT /api/servers/{server_id}.notes",
@@ -181,6 +186,8 @@ def test_the_lint_sees_an_unbounded_string_and_list():
                         "d": {"type": "string", "maxLength": 5},
                         "e": {"type": "string", "enum": ["x"]},
                         "f": {"type": "string", "format": "date-time"},
+                        "m": {"type": "string", "format": "date"},
+                        "n": {"type": "string", "format": "uuid"},
                         "g": {"allOf": [{"$ref": "#/components/schemas/C"}]},
                         "h": {"type": "object", "additionalProperties": {"type": "string"}},
                         "j": {"type": "string", "format": "password"},
@@ -196,9 +203,11 @@ def test_the_lint_sees_an_unbounded_string_and_list():
         "POST /x.a",
         "POST /x.b[]",
         "POST /x.c",
+        "POST /x.f",
         "POST /x.g.i",
         "POST /x.h{}",
         "POST /x.j",
         "POST /x.k[]",
         "POST /x.l{}",
+        "POST /x.m",
     ]
