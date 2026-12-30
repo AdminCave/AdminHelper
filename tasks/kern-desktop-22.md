@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-22 — Task-Ledger
-Status: geplant · Branch: feature/kern-desktop-22 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-22 · Review: pro Task
 Spec: docs/features/kern-desktop-22.md (Roadmap R-0711, R-0712, R-0713, R-0727, R-0729)
 Heavy: linux-full — Desktop-Journeys (Schlüsselbund, Tunnel, RDP, Workspaces)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
