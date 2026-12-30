@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-server-26 — Task-Ledger
-Status: bereit · Branch: feature/kern-server-26 · Review: pro Task
+Status: aktiv · Branch: feature/kern-server-26 · Review: pro Task
 Spec: docs/features/kern-server-26.md (Roadmap R-0902, R-2661)
 Heavy: linux-full — Server-API der Anmeldung
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -43,3 +43,11 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_login_name_limi
 Beweis: apps/server/app/modules/users/auth_router.py:337 `_reset_rate_limit` nach jeder Anmeldung (Code-Lesung und Probe, R-2661)
 Doku: docs/admin/benutzer.html DE+EN; changelog.d/kern-server-26.md
 Abhängt von: T2
+
+### T4 — R-0902: Test für das Limit je Name und Adresse  [ ]
+Komponente: server · Dateien: apps/server/tests/test_login_name_limit.py
+Änderung: Ein Test, in dem das Fenster der Adresse vor dem des Namens endet; seit T3 greift in den übrigen Tests immer zuerst das IP-Limit.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_login_name_limit.py
+Beweis: Abschlussprüfung 2026-12-30: ohne das `raise` in apps/server/app/modules/users/auth_router.py:128 blieben alle 40 Tests des Branches grün
+Doku: keine
+Abhängt von: T3
