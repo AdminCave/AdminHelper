@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-server-26 — Task-Ledger
-Status: bereit · Branch: feature/kern-server-26 · Review: pro Task
+Status: erledigt · Branch: feature/kern-server-26 · Review: pro Task
 Spec: docs/features/kern-server-26.md (Roadmap R-0902, R-2661)
 Heavy: linux-full — Server-API der Anmeldung
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
