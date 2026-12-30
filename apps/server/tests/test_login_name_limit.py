@@ -126,6 +126,21 @@ def test_a_sign_in_under_another_name_does_not_reset_name_and_address(
     assert login(ip)[0] == 429
 
 
+def test_name_and_address_have_a_limit_of_their_own(login, admin_user, monkeypatch):
+    # The window of the address starts earlier and ends first: from then on only the count of name
+    # and address refuses.
+    start = time.monotonic()
+    now = {"t": start}
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(monotonic=lambda: now["t"]))
+    ip = "203.0.113.1"
+    assert login(ip, "someone")[0] == 401
+    now["t"] = start + 50
+    assert [login(ip)[0] for _ in range(4)] == [401] * 4
+    now["t"] = start + 61
+    assert [login(ip)[0] for _ in range(2)] == [401, 429]
+    assert login(ip, "someone")[0] == 401
+
+
 def test_a_sign_in_takes_only_its_own_attempts_off_the_address(login, admin_user, normal_user):
     # R-2661: four guesses at others and a sign-in of one's own, over and over.
     ip = "203.0.113.1"
