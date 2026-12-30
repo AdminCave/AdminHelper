@@ -27,9 +27,11 @@ Review: approve (.ah-out/review/kern-desktop-22/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 
-### T2 — R-0713: Ein Weg für private Dateien und atomares Ersetzen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/fsutil.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/rdp_embedded/openh264.rs, changelog.d/kern-desktop-22.md
-Änderung: Neues Modul `fsutil` (SPDX) mit `open_private` und `write_atomic` samt Tests; die genannten Dateien nutzen es statt eigener Fassungen. `write_json_pretty` (Unix) und die Portkarte bekommen damit das fsync vor dem Umbenennen.
+### T2 — R-0713: Ein Weg für private Dateien und atomares Ersetzen  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/fsutil.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/rdp_embedded/openh264.rs, changelog.d/kern-desktop-22.md, docs/features/kern-desktop-22.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @1144a536a 2026-12-30T12:27:54+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T2.verdict.json)
+Änderung: Neues Modul `fsutil` (SPDX) mit `private_options`, `open_lock`, `fill_private` und `write_atomic` samt Tests; die genannten Dateien nutzen es statt eigener Fassungen. `write_json_pretty` (Unix) und die Portkarte bekommen damit das fsync vor dem Umbenennen.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-22.md
 

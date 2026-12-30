@@ -6,7 +6,6 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -15,6 +14,7 @@ use tauri::Manager;
 use crate::context::AppContext;
 use crate::enrollment;
 use crate::error::AppError;
+use crate::fsutil::{harden_permissions, open_lock, private_options, write_atomic};
 use crate::models::{
     Connection, RdpClient, RdpPerformanceProfile, RdpScalingMode, RdpWindowMode, Settings,
     SshConsole, SyncMode, TerminalPrefs,
@@ -63,23 +63,16 @@ fn ensure_parent(path: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Writes a file of the sync cache or of the app's own state. On Unix as [`write_json_atomic`]: a
+/// crash mid-write can never leave truncated JSON that then bricks load_settings, which nearly
+/// every command calls, nor lose every local connection in connections.local.json (4.30).
 pub(crate) fn write_json_pretty<T: Serialize + ?Sized>(
     path: &Path,
     value: &T,
 ) -> Result<(), AppError> {
-    ensure_parent(path)?;
-    let serialized = serde_json::to_string_pretty(value)?;
     #[cfg(unix)]
     {
-        // Atomic write: fill a temp file, harden it, then rename over the target. A crash mid-
-        // write can never leave truncated JSON that then bricks load_settings — which nearly
-        // every command calls — nor lose every local connection in connections.local.json (4.30);
-        // and the target is never briefly world-readable. rename is atomic within the same
-        // directory, and harden is a cheap chmod on Unix, so it runs on every write.
-        let tmp = path.with_extension("json.tmp");
-        fs::write(&tmp, &serialized)?;
-        harden_permissions(&tmp);
-        fs::rename(&tmp, path)?;
+        write_json_atomic(path, value)
     }
     #[cfg(not(unix))]
     {
@@ -88,40 +81,29 @@ pub(crate) fn write_json_pretty<T: Serialize + ?Sized>(
         // icacls process on every sync (2.87). fs::write preserves the existing ACLs (it only
         // truncates content); harden only a freshly-created file. (Atomic write on Windows would
         // need the winapi to copy the ACLs onto the temp — a follow-up.)
+        ensure_parent(path)?;
+        let serialized = serde_json::to_string_pretty(value)?;
         let existed = path.exists();
         fs::write(path, &serialized)?;
         if !existed {
             harden_permissions(path);
         }
+        Ok(())
     }
-    Ok(())
 }
 
-/// Replaces the file at `path` at once on every platform: a reader sees the old file or the new
-/// one, never part of either, and a crash leaves one of the two. The new one is on the disk
-/// before it takes the name, so a power cut leaves no empty file either. For the files other
-/// processes read while this one writes them (`prefs.json`, `workspaces.json`, a
-/// `workspace.json` the launcher lists). Unlike [`write_json_pretty`] it hardens the temp on
-/// Windows as well, an icacls run per call: for files written on a user's action, not on every
-/// sync (2.87). The pid in the temp name keeps two processes off each other's temp.
+/// Replaces the JSON file at `path` at once on every platform ([`write_atomic`]). For the files
+/// other processes read while this one writes them (`prefs.json`, `workspaces.json`, a
+/// `workspace.json` the launcher lists, the port map). Unlike [`write_json_pretty`] it runs
+/// icacls on every call on Windows: for files written on a user's action, not on every sync
+/// (2.87).
 pub(crate) fn write_json_atomic<T: Serialize + ?Sized>(
     path: &Path,
     value: &T,
 ) -> Result<(), AppError> {
     ensure_parent(path)?;
-    remove_stale_temps(path);
-    let serialized = serde_json::to_vec_pretty(value)?;
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    let replaced = fill_private(&tmp, &serialized).and_then(|()| {
-        harden_permissions(&tmp);
-        fs::rename(&tmp, path)
-    });
-    if replaced.is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-    replaced.map_err(AppError::from)
+    write_atomic(path, &serde_json::to_vec_pretty(value)?)?;
+    Ok(())
 }
 
 /// The schema of the object files `prefs.json` and `workspace.json` (R-2046), written as
@@ -188,60 +170,6 @@ pub(crate) fn keep_unchanged(
         (old, seen, new) if new == *seen => old.clone(),
         (_, _, new) => new,
     }
-}
-
-/// How old the temp of an earlier [`write_json_atomic`] must be before the next write of the
-/// same file removes it. A write takes milliseconds to seconds; a temp this old was left by a
-/// process that ended between creating it and the rename.
-const STALE_TEMP_AGE: Duration = Duration::from_secs(10 * 60);
-
-/// Removes the temps earlier writes of `path` left (`<name>.<pid>.tmp` beside it) once they are
-/// [`STALE_TEMP_AGE`] old. In doubt it keeps: a younger temp may be another process's write in
-/// flight, and an unreadable or future modification time says nothing about its age. A failed
-/// removal (on Windows a file another process holds open) is left for a later write.
-fn remove_stale_temps(path: &Path) {
-    let (Some(dir), Some(name)) = (
-        path.parent(),
-        path.file_name().and_then(|name| name.to_str()),
-    ) else {
-        return;
-    };
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    let now = SystemTime::now();
-    for entry in entries.flatten() {
-        let file_name = entry.file_name();
-        let is_temp = file_name
-            .to_str()
-            .and_then(|file_name| file_name.strip_prefix(name)?.strip_prefix('.'))
-            .and_then(|rest| rest.strip_suffix(".tmp"))
-            .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|byte| byte.is_ascii_digit()));
-        if !is_temp {
-            continue;
-        }
-        let stale = entry
-            .metadata()
-            .and_then(|meta| meta.modified())
-            .ok()
-            .and_then(|modified| now.duration_since(modified).ok())
-            .is_some_and(|age| age >= STALE_TEMP_AGE);
-        if stale {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
-}
-
-/// Writes `bytes` to a new or emptied file at `path`, created 0600 on Unix, and waits until they
-/// are on the disk.
-pub(crate) fn fill_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }
 
 pub(crate) fn read_json_or_default<T: DeserializeOwned + Default>(
@@ -687,14 +615,9 @@ impl PrefsLock {
         Ok(Self(file))
     }
 
-    /// Opened to read and write: `LockFileEx` wants a handle with either.
     fn open(base: &Path) -> io::Result<File> {
         fs::create_dir_all(base)?;
-        let mut options = fs::OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(base.join(PREFS_LOCK))
+        open_lock(&base.join(PREFS_LOCK))
     }
 }
 
@@ -859,12 +782,12 @@ fn take_changed<T: PartialEq + Clone>(on_disk: &mut T, seen: &T, mine: &T) {
 /// the first byte goes in, a file it replaces included, though the blob is password-encrypted.
 pub fn write_browser_p12(path: &Path, der: &[u8]) -> Result<String, AppError> {
     ensure_parent(path)?;
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    // The mode above applies to a new file only; one the user replaces keeps its own.
+    let mut file = private_options()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(path)?;
+    // The mode of the options applies to a new file only; one the user replaces keeps its own.
     #[cfg(unix)]
     file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
     #[cfg(not(unix))]
@@ -893,51 +816,6 @@ pub fn write_export_csv(path: &Path, content: &str) -> Result<String, AppError> 
 
 #[cfg(test)]
 mod export_csv_tests;
-
-#[cfg(unix)]
-pub fn harden_permissions(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    if let Ok(metadata) = fs::metadata(path) {
-        let mut permissions = metadata.permissions();
-        permissions.set_mode(0o600);
-        let _ = fs::set_permissions(path, permissions);
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub fn harden_permissions(path: &Path) {
-    use std::process::Command;
-    if let Ok(user) = std::env::var("USERNAME") {
-        let path_str = path.to_string_lossy();
-        // A silent failure here would leave the .p12 with inherited ACLs (broader
-        // than the owner) — log it so it does not stay invisible. The blob is also
-        // password-encrypted, so this stays best-effort, not fatal.
-        let mut command = Command::new("icacls");
-        command
-            .args([
-                path_str.as_ref(),
-                "/inheritance:r",
-                "/grant:r",
-                &format!("{user}:F"),
-            ])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        // CREATE_NO_WINDOW: the desktop has no console, so icacls would open one of its own.
-        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-        match command.status() {
-            Ok(status) if !status.success() => {
-                log::warn!("icacls konnte {path_str} nicht haerten: Status {status}");
-            }
-            Err(e) => {
-                log::warn!("icacls fuer {path_str} nicht ausfuehrbar: {e}");
-            }
-            Ok(_) => {}
-        }
-    }
-}
-
-#[cfg(not(any(unix, target_os = "windows")))]
-pub fn harden_permissions(_path: &Path) {}
 
 #[cfg(test)]
 mod tests;

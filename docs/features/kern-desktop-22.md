@@ -35,18 +35,19 @@ umgeschrieben: die Tests bleiben dieselben, ihre Zahl auch.
 | Heute | Danach |
 |---|---|
 | `X.rs` mit `mod tests { … }` | `X.rs` mit `mod tests;` und `X/tests.rs` |
-| 0600-Öffnen und atomares Ersetzen je Datei | `fsutil.rs`: `open_private`, `write_atomic` (Temp mit PID, fsync, rename) |
+| 0600-Öffnen und atomares Ersetzen je Datei | `fsutil.rs`: `private_options`, `open_lock`, `fill_private`, `write_atomic` (Temp mit PID, fsync, rename) |
 | `password.rs` | `password.rs`, `password/index.rs` (`secrets.json`), `password/termsrv.rs`, `password/termsrv_windows.rs`, `credman.rs` (nur Windows) |
 | `connection/rdp.rs` | `connection/rdp.rs`, `connection/rdp/unix.rs`, `connection/rdp/windows.rs` |
 | `frpc.rs` | `frpc.rs`, `frpc/config.rs`, `frpc/files.rs`, `frpc/process.rs`, `frpc/reconcile.rs` |
 | `launcher.rs` | `launcher.rs`, `launcher/edit.rs`, `launcher/delete.rs`, `launcher/spawn.rs` |
-| `enrollment.rs` | `enrollment.rs`, `enrollment/csr.rs`, `enrollment/identity.rs`, `enrollment/reset.rs`, `enrollment/renew.rs` |
+| `enrollment.rs` | `enrollment.rs`, `enrollment/{csr,identity,client,reset,renew,export}.rs` |
 
 **Datenmodell, API, Migrationen:** keine Änderung. Tauri-Befehle, Dateinamen und Dateiformate bleiben.
 
 **Einzige gewollte Verhaltensänderung:** `write_json_pretty` (Unix) und die Portkarte schreiben ihre Datei mit fsync vor
 dem Umbenennen, wie die übrigen Dateien schon. Unter Windows schreibt `write_json_pretty` weiter in die bestehende Datei
-(ihre ACL bleibt).
+(ihre ACL bleibt); die Portkarte ersetzt dort die Datei und gibt ihr wie `prefs.json` eine eigene ACL (ein `icacls`-Lauf
+je Änderung der Karte).
 
 **Risiken & Rollback:** Verschobene Windows-Zweige kompiliert nur der CI-Job `rust-windows`; er muss vor dem Merge
 gelaufen sein. Sichtbarkeiten wachsen höchstens auf `pub(super)` oder `pub(crate)`. Rollback je Task: Revert.

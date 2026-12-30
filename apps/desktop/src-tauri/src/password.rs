@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::context::AppContext;
 use crate::error::AppError;
+use crate::fsutil::open_lock;
 use crate::keyring_store::SecretStore;
 use crate::models::{Connection, ConnectionKind, PasswordState};
 use crate::validation::required;
@@ -733,14 +734,9 @@ struct TermsrvHoldsLock(File);
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 impl TermsrvHoldsLock {
-    /// Opened to read and write (`LockFileEx` wants a handle with either), created 0600 on Unix.
     fn take(base: &Path) -> Result<Self, AppError> {
         fs::create_dir_all(base)?;
-        let mut options = fs::OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let file = options.open(base.join(TERMSRV_HOLDS_LOCK))?;
+        let file = open_lock(&base.join(TERMSRV_HOLDS_LOCK))?;
         file.lock()?;
         Ok(Self(file))
     }

@@ -20,6 +20,7 @@ use url::Url;
 
 use crate::context::AppContext;
 use crate::error::AppError;
+use crate::fsutil::write_atomic;
 use crate::models::Connection;
 use crate::storage;
 use crate::workspace::{Meta, Mode, Workspace};
@@ -55,18 +56,7 @@ pub fn generate(app: &AppHandle, ctx: &AppContext) -> Result<String, AppError> {
 /// Writes `content` to `path` for its owner only, in a new file that then takes the name: a
 /// report of the same second it replaces may be open elsewhere, and that handle keeps the old one.
 fn write_report(path: &Path, content: &str) -> Result<(), AppError> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    let replaced = storage::fill_private(&tmp, content.as_bytes()).and_then(|()| {
-        #[cfg(not(unix))]
-        storage::harden_permissions(&tmp);
-        std::fs::rename(&tmp, path)
-    });
-    if replaced.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    Ok(replaced?)
+    Ok(write_atomic(path, content.as_bytes())?)
 }
 
 /// Gives the reports in `log_dir` to their owner only: older versions wrote them readable for

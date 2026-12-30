@@ -25,6 +25,7 @@ use url::{Origin, Url};
 
 use crate::context::AppContext;
 use crate::error::AppError;
+use crate::fsutil::private_options;
 use crate::models::{Snippet, SyncMode, WorkspaceContext, WorkspaceInfo};
 use crate::storage::{write_json_atomic, write_json_keeping};
 
@@ -285,18 +286,15 @@ pub fn is_open(path: &Path) -> Result<bool, AppError> {
     }
 }
 
-/// Opens the lock file to read and write (`LockFileEx` wants a handle with either), created 0600
-/// on Unix; on Windows the user's ACLs of the app data dir apply.
+/// Opens the lock file to read and write (`LockFileEx` wants a handle with either), made only if
+/// `create` says so.
 fn open_lock_file(path: &Path, create: bool) -> io::Result<File> {
-    let mut options = fs::OpenOptions::new();
-    options
+    private_options()
         .read(true)
         .write(true)
         .create(create)
-        .truncate(false);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
+        .truncate(false)
+        .open(path)
 }
 
 /// The JSON in `path`; `None` if there is no such file. A file that does not parse is an error,

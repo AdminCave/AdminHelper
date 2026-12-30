@@ -15,20 +15,23 @@ fn write_json_pretty_round_trips_without_orphan_temp() {
         std::env::temp_dir().join(format!("ah-write-json-pretty-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("settings.json");
+    let names = || -> Vec<String> {
+        std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect()
+    };
     write_json_pretty(&path, &serde_json::json!({"a": 1})).unwrap();
 
     assert!(path.exists());
-    assert!(
-        !path.with_extension("json.tmp").exists(),
-        "no orphan temp file"
-    );
+    assert_eq!(names(), ["settings.json"], "no temp file left behind");
     let v: serde_json::Value = read_json_or_default(&path).unwrap();
     assert_eq!(v["a"], 1);
     // Overwrite an existing file — still round-trips, still no orphan.
     write_json_pretty(&path, &serde_json::json!({"a": 2})).unwrap();
     let v: serde_json::Value = read_json_or_default(&path).unwrap();
     assert_eq!(v["a"], 2);
-    assert!(!path.with_extension("json.tmp").exists());
+    assert_eq!(names(), ["settings.json"]);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

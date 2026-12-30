@@ -20,11 +20,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::error::AppError;
+use crate::fsutil::{harden_permissions, open_lock};
 use crate::models::{Settings, SyncMode};
 use crate::port_registry::{PortRegistry, DEFAULT_OWNER};
 use crate::storage::{
-    connections_file_name, harden_permissions, migrate_between, write_json_keeping, Prefs,
-    PREFS_FILE,
+    connections_file_name, migrate_between, write_json_keeping, Prefs, PREFS_FILE,
 };
 use crate::workspace::{
     workspaces_dir, Meta, Registry, RegistryEntry, Workspace, WorkspaceId, META_FILE, PALETTE,
@@ -445,11 +445,7 @@ struct MigrateLock(File);
 
 impl MigrateLock {
     fn take(path: &Path) -> Result<Self, AppError> {
-        let mut options = fs::OpenOptions::new();
-        options.read(true).write(true).create(true).truncate(false);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let file = options.open(path)?;
+        let file = open_lock(path)?;
         file.lock()?;
         Ok(Self(file))
     }

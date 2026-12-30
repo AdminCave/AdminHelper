@@ -6,7 +6,7 @@
 //! `port-registry.json` in the app data dir, read and written under a lock on a file beside it.
 
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::net::{Ipv4Addr, TcpListener};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
+use crate::fsutil::open_lock;
+use crate::storage::write_json_atomic;
 
 /// The owner of every entry from before workspaces (R-0431); the migration hands its entries to
 /// the migrated server workspace. Every other owner is a workspace id.
@@ -238,7 +240,7 @@ impl PortRegistry {
     /// Holds the lock of the map until the returned file drops.
     fn lock(&self) -> Result<fs::File, AppError> {
         fs::create_dir_all(&self.dir)?;
-        let file = open_private(&self.dir.join(LOCK_FILE), false)?;
+        let file = open_lock(&self.dir.join(LOCK_FILE))?;
         file.lock()?;
         Ok(file)
     }
@@ -257,15 +259,9 @@ impl PortRegistry {
     }
 
     /// Replaces the map on disk at once: a crash leaves the old file or the new one. Under the
-    /// lock only, which also makes the fixed temp name safe.
+    /// lock only.
     fn store(&self, registry: &Registry) -> Result<(), AppError> {
-        let json = serde_json::to_vec_pretty(registry)?;
-        let tmp = self.dir.join(format!("{REGISTRY_FILE}.tmp"));
-        let mut file = open_private(&tmp, true)?;
-        file.write_all(&json)?;
-        drop(file);
-        fs::rename(&tmp, self.dir.join(REGISTRY_FILE))?;
-        Ok(())
+        write_json_atomic(&self.dir.join(REGISTRY_FILE), registry)
     }
 }
 
@@ -319,16 +315,6 @@ fn free_port(
 /// Whether a listener can take `port` on `127.0.0.1` right now.
 fn binds(port: u16) -> bool {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
-}
-
-/// Opens `path` to write, created 0600 on Unix; on Windows the user's ACLs of the app data dir
-/// apply.
-fn open_private(path: &Path, truncate: bool) -> io::Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(truncate);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
 }
 
 #[cfg(test)]
