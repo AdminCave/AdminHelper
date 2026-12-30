@@ -1,5 +1,5 @@
 # Nachlese 49 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-49 · Review: pro Task
+Status: erledigt · Branch: feature/klein-nachlese-49 · Review: pro Task
 Spec: docs/features/klein-nachlese-49.md (Roadmap R-2666, R-2655, R-2654, R-2667)
 Heavy: linux-full — Desktop-UI (Ausnahme-Dialog), Kommentar in docker-compose.yml; Journeys im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
