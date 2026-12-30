@@ -58,7 +58,7 @@
           <h2>Auth</h2>
           <div class="endpoint">
             <span class="method-post">POST</span><code>/api/auth/login</code>
-            <p>Body: <code>{ "username", "password" }</code>. Response: <code>{ "access_token", "refresh_token", "token_type" }</code>; for browser requests (header <code>Sec-Fetch-Site</code>) <code>refresh_token</code> is <code>""</code> and the token is only in the HttpOnly cookie. Login rate limit: 5 failed attempts / 60&nbsp;s / IP. Under <code>MTLS_ENFORCE=true</code> (the default) only with a client certificate verified by the gateway, otherwise <code>403</code> before the password check (audited as <code>auth.login_failed</code>); the same holds for refresh and bootstrap. A refresh rejected this way is audited as <code>auth.refresh_failed</code>.</p>
+            <p>Body: <code>{ "username", "password" }</code>. Response: <code>{ "access_token", "refresh_token", "token_type" }</code>; for browser requests (header <code>Sec-Fetch-Site</code>) <code>refresh_token</code> is <code>""</code> and the token is only in the HttpOnly cookie. Login rate limit: 5 failed attempts / 60&nbsp;s / IP, and the same per user name and IP; beyond it <code>429</code>. From addresses the name did not sign in from in the last 30 days, the answer waits 1.5 to 7.5&nbsp;s from the sixth attempt per 60&nbsp;s on the same name, and from the eleventh it is <code>429</code>; known addresses are not affected. Under <code>MTLS_ENFORCE=true</code> (the default) only with a client certificate verified by the gateway, otherwise <code>403</code> before the password check (audited as <code>auth.login_failed</code>); the same holds for refresh and bootstrap. A refresh rejected this way is audited as <code>auth.refresh_failed</code>.</p>
           </div>
           <div class="endpoint">
             <span class="method-post">POST</span><code>/api/auth/refresh</code>
@@ -345,7 +345,7 @@ Content-Type: application/json
 
           <h2>Rate Limits</h2>
           <ul>
-            <li>Login: 5 failed attempts / 60&nbsp;s / IP (Redis with in-memory fallback).</li>
+            <li>Login: 5 failed attempts / 60&nbsp;s / IP and per user name and IP; per user name from unknown addresses delayed answers, then <code>429</code> (Redis with in-memory fallback).</li>
             <li>Webhook trigger: 20 requests / 60&nbsp;s / IP.</li>
             <li>Agent push: not throttled, but every request must match its own <code>server_id</code> via <code>X-API-Key</code>.</li>
           </ul>
