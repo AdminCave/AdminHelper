@@ -51,6 +51,8 @@ def _frp_config(client):
         "max_ports_per_client": 5,
         "dashboard_port": 7500,
         "dashboard_user": "admin",
+        "dashboard_password": "nullpass-dashboard",
+        "auth_token": "null-auth-token-0123456789",
         "extra_config": {"transport.tcpMux": True},
     }
     return _post(client, "/api/frp/server-config", body)
@@ -78,6 +80,7 @@ def _tunnel(client):
         "local_port": 22,
         "label": "l",
         "visitor_port": 6022,
+        "secret_key": "null-secret-key-0123456789",
         "tags": ["a"],
     }
     url = "/api/frp/tunnels"
@@ -98,6 +101,8 @@ def _connection(client):
         "url": "https://example.org",
         "notes": "n",
         "tags": ["a"],
+        "trustCert": True,
+        "options": {"rdp": {"customSize": "800x600"}},
         "lastUsed": "2026-12-30T00:00:00Z",
         "serverId": _post(client, "/api/servers", {"name": "srv-conn"})["id"],
     }
@@ -110,6 +115,7 @@ def _user_with_server(client):
     body = {
         "username": "nulluser",
         "password": "nullpass-1234",
+        "is_admin": True,
         "server_ids": [_post(client, "/api/servers", {"name": "srv-user"})["id"]],
     }
     url = "/api/users"
