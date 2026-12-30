@@ -226,6 +226,11 @@ describe('probeTarget', () => {
       host: 'intranet.example',
       port: 443,
     });
+    // `host:port` without a scheme is no scheme of its own.
+    expect(probeTarget(conn('a', { kind: 'web', url: 'nas.example:8080' }))).toEqual({
+      host: 'nas.example',
+      port: 8080,
+    });
     expect(probeTarget(conn('a', { kind: 'web', url: null }))).toBeNull();
     expect(probeTarget(conn('a', { kind: 'web', url: 'https://h.example:0/' }))).toBeNull();
     expect(probeTarget(conn('a', { kind: 'web', url: 'ftp://h.example/' }))).toBeNull();

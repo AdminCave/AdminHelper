@@ -63,23 +63,6 @@ fn rdp_options(settings: &Settings) -> RdpOptions<'_> {
     }
 }
 
-/// Checks whether the server certificate is valid. Returns true only if the
-/// server is reachable with a publicly-trusted cert; any error (self-signed/
-/// invalid cert, but also DNS/timeout/connection failures) returns false.
-/// Only the server of this workspace ([`sign_in_target`]).
-#[tauri::command]
-pub async fn check_server_cert(
-    ctx: State<'_, AppContext>,
-    server_url: String,
-) -> Result<bool, AppError> {
-    check_server_cert_in(ctx.inner(), &server_url).await
-}
-
-/// [`check_server_cert`] in `ctx`.
-async fn check_server_cert_in(ctx: &AppContext, sent: &str) -> Result<bool, AppError> {
-    proxy::check_server_cert(&sign_in_target(ctx, sent, None)?).await
-}
-
 /// Build a redacted diagnostics report (version, OS, recent log tail) for a bug
 /// report and return the path of the written file.
 #[tauri::command]
@@ -758,19 +741,6 @@ pub async fn fetch_connections_jwt(
     session: State<'_, SessionState>,
 ) -> Result<Vec<Connection>, AppError> {
     sync::fetch_connections_jwt(&ctx, session.inner()).await
-}
-
-/// The reconciliation of `refresh_tunnel`, reporting only the status.
-#[tauri::command]
-pub async fn start_tunnel(
-    app: tauri::AppHandle,
-    ctx: State<'_, AppContext>,
-    state: State<'_, frpc::FrpcState>,
-    lock: State<'_, frpc::RefreshLock>,
-    session: State<'_, SessionState>,
-) -> Result<TunnelStatus, AppError> {
-    let refresh = refresh_tunnel(app, ctx, state, lock, session).await?;
-    Ok(refresh.status)
 }
 
 #[tauri::command]
@@ -1837,12 +1807,12 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        ansible_run_with, blocking, check_server_cert_in, control_dir, delete_workspace_in,
-        detached_id, detached_label, enroll_with_token_in, list_workspaces_in, may_open_terminal,
-        may_reach, open_launcher_with, open_workspace_in, pin_server_cert_in, reject_foreign_port,
-        reject_foreign_targets, reset_device_identity_in, reset_server_cert_pin_in,
-        run_with_deadline, save_workspace_in, sign_in_target, ssh_credential_spawn,
-        ssh_journal_spawn, ssh_spawn, sync_source, with_control_master, with_sftp,
+        ansible_run_with, blocking, control_dir, delete_workspace_in, detached_id, detached_label,
+        enroll_with_token_in, list_workspaces_in, may_open_terminal, may_reach, open_launcher_with,
+        open_workspace_in, pin_server_cert_in, reject_foreign_port, reject_foreign_targets,
+        reset_device_identity_in, reset_server_cert_pin_in, run_with_deadline, save_workspace_in,
+        sign_in_target, ssh_credential_spawn, ssh_journal_spawn, ssh_spawn, sync_source,
+        with_control_master, with_sftp,
     };
 
     const LINUX: crate::connection::ssh::JournalPlatform =
@@ -2857,7 +2827,7 @@ mod tests {
         assert!(!msg.contains("is reset"), "{msg:?}");
     }
 
-    // ── Reset, pins and the cert check at the server of the workspace ──
+    // ── Reset and pins at the server of the workspace ──
 
     /// An identity in `keyring` behind the prefix `prefix`, as an enrollment leaves it.
     fn enrolled(keyring: &MemoryKeyring, prefix: &str) {
@@ -2967,8 +2937,8 @@ mod tests {
         assert!(!enrollment::is_enrolled(ctx).unwrap());
     }
 
-    #[tokio::test]
-    async fn login_binding_the_pin_reset_and_the_cert_check_name_the_server_of_the_workspace() {
+    #[test]
+    fn login_binding_the_pin_reset_names_the_server_of_the_workspace() {
         let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("reset-pin");
         let base = &scratch.0;
@@ -3011,14 +2981,10 @@ mod tests {
         }
         let pinned = || [&own, &sync, &other].map(|key| keyring.get(key).is_some());
 
-        // The launcher forgets no pin and checks no server.
+        // The launcher forgets no pin.
         let launcher = &AppContext::with_secrets(base, None, keyring.clone());
         let no_workspace = launcher.workspace().unwrap_err().to_string();
         let refused = reset_server_cert_pin_in(launcher, "https://ah.example.com").unwrap_err();
-        assert_eq!(refused.to_string(), no_workspace);
-        let refused = check_server_cert_in(launcher, "https://ah.example.com")
-            .await
-            .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         assert_eq!(pinned(), [true, true, true]);
         {
@@ -3028,11 +2994,6 @@ mod tests {
                 reset_server_cert_pin_in(ctx, "https://other.example.com"),
                 says,
                 "pin",
-            );
-            assert_refused(
-                check_server_cert_in(ctx, "https://other.example.com").await,
-                says,
-                "cert check",
             );
             assert_eq!(pinned(), [true, true, true]);
             reset_server_cert_pin_in(ctx, "https://AH.example.com/").unwrap();

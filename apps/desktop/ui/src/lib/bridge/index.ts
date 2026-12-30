@@ -157,10 +157,6 @@ export function changePassword(currentPassword: string, newPassword: string): Pr
   return invoke('change_password', { currentPassword, newPassword });
 }
 
-export function checkServerCert(serverUrl: string): Promise<boolean> {
-  return invoke<boolean>('check_server_cert', { serverUrl });
-}
-
 // Forget the pinned (TOFU) certificate for a server so the next connection
 // re-pins on first use — for recovering from a legitimate certificate rotation.
 export function resetServerCertPin(serverUrl: string): Promise<void> {
@@ -580,10 +576,6 @@ export function deletePassword(connection: Connection): Promise<void> {
 }
 
 // ─────────────────────────── Tunnel (frpc) ────────────────────────
-
-export function startTunnel(): Promise<TunnelStatus> {
-  return invoke<TunnelStatus>('start_tunnel');
-}
 
 export function refreshTunnel(): Promise<TunnelRefresh> {
   return invoke<TunnelRefresh>('refresh_tunnel');

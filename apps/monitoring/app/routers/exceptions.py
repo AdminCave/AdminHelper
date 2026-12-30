@@ -8,9 +8,11 @@ and stays readable until the history cleanup removes it
 (scheduler.EXCEPTION_ENDED_RETENTION_DAYS). The /maintenance facade works on the same
 rows (routers/maintenance.py).
 
-A skip made, changed or ended here switches its check as the check's own switch does
-(app.check_switch, R-1637): the scheduler, the all-clear and the fresh start follow. A
-no_rating one rates its check again at once (R-1917, _rerate), one of a cluster every check
+A permanent skip of a check made, changed or ended here switches it as the check's own
+switch does (app.check_switch, R-1637): the scheduler, the all-clear and the fresh start
+follow. The checks a skip with a duration, or of a check type, a server or a tag, takes in
+follow it through their mark (app.exception_sync, R-1903). A no_rating one, and a skip of
+an object, rates its check again at once (R-1917, _rerate), one of a cluster every check
 with guests of that cluster (R-1535).
 
 Each exception goes out with its state, the number of present objects it takes in and why
@@ -36,6 +38,7 @@ from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import utcnow_naive
 from app.exception_scope import (
+    CHECK_SCOPES,
     OBJECT_KINDS,
     check_runs,
     check_skips,
@@ -48,6 +51,7 @@ from app.exception_scope import (
     review_reason,
     unmask,
 )
+from app.exception_sync import settle_after_change
 from app.models import MonitorCheck, MonitorException, MonitorObjectState
 from app.routers.agent import rerate_push_check
 from app.scheduler import add_check, remove_check
@@ -164,6 +168,8 @@ def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
     bound = _bound(db, row, data, check) if data.bound_metric is not None else None
     if (
         data.effect == "skip"
+        and data.scope_kind == "check"
+        and data.duration_kind == "permanent"
         and data.enabled
         and any(skip.id != row.id for skip in check_skips(db, check.id))
     ):
@@ -215,10 +221,16 @@ def _open(db: Session, exception_id: str) -> MonitorException:
     return row
 
 
+def _anchor(scope_kind: str, scope_value: str | None) -> tuple[str, str | None]:
+    """What a skip or no_rating keeps on a full update: its check, whether it names the
+    check, an object or a rule of it, else its check type, server, tag or cluster."""
+    return "check" if scope_kind in ("object", "rule") else scope_kind, scope_value
+
+
 def _before(db: Session, row: MonitorException) -> tuple[MonitorCheck | None, bool]:
     """The check a skip names and whether it runs, taken before the skip changes; no check
-    for another effect, which does not decide whether a check runs."""
-    if row.effect != "skip":
+    for a wider skip and for another effect, which does not decide whether a check runs."""
+    if row.effect != "skip" or row.check_id is None:
         return None, False
     check = db.get(MonitorCheck, row.check_id)
     return check, check_runs(db, check)
@@ -263,33 +275,40 @@ def _described(db: Session, rows: list[MonitorException]) -> list[dict]:
     return described
 
 
-def _after_commit(db: Session, switch: _Switch | None, background_tasks: BackgroundTasks) -> None:
-    """The scheduler in line with the committed check, the all-clear after the answer."""
-    if switch is None:
-        return
-    check = switch.check
-    if check_runs(db, check):
-        add_check(check.id, check.interval, check.check_type)
-    else:
-        remove_check(check.id)
-    if switch.clear is not None:
-        background_tasks.add_task(send_all_clear, switch.clear)
+def _after_commit(
+    db: Session, row: MonitorException, switch: _Switch | None, background_tasks: BackgroundTasks
+) -> None:
+    """The scheduler in line with the committed check, the all-clear after the answer; then
+    the checks a skip holds through their mark follow it."""
+    if switch is not None:
+        check = switch.check
+        if check_runs(db, check):
+            add_check(check.id, check.interval, check.check_type)
+        else:
+            remove_check(check.id)
+        if switch.clear is not None:
+            background_tasks.add_task(send_all_clear, switch.clear)
+    if row.effect == "skip" or (row.effect == "no_rating" and row.scope_kind in CHECK_SCOPES):
+        settle_after_change(db)
 
 
-def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTasks) -> None:
-    """Rates the check of a no_rating exception that came, changed or ended again at once
-    and quietly (check_engine.apply_result), so the objects it takes in or gives back and
-    the check's status follow now, not with its next run (R-1917): from its server's last
-    report, before the answer. Only push checks have objects and rules an exception names
-    (OBJECT_KINDS, probe); without a report the agent's next one rates the check. One of a
-    cluster rates every check with guests of it, each on its own: one that fails leaves the
-    others rated."""
-    if row.effect != "no_rating":
-        return
+def _part_checks(db: Session, row: MonitorException) -> list[str]:
+    """The checks an exception takes some objects or rules of, whatever its effect: one of a
+    cluster every check with guests of it."""
     if row.scope_kind == "cluster":
-        check_ids = cluster_checks(db, row.cluster)
-    else:
-        check_ids = [row.check_id] if row.check_id is not None else []
+        return cluster_checks(db, row.cluster)
+    if row.scope_kind in ("object", "rule") and row.check_id is not None:
+        return [row.check_id]
+    return []
+
+
+def _rerate(db: Session, check_ids: list[str], background_tasks: BackgroundTasks) -> None:
+    """Rates the checks of an exception (_part_checks) that came, changed or ended again at
+    once and quietly (check_engine.apply_result), so the objects it takes in or gives back,
+    the check's status and what is reported of it follow now, not with its next run
+    (R-1917): from its server's last report, before the answer. Only push checks have
+    objects and rules an exception names (OBJECT_KINDS, probe); without a report the agent's
+    next one rates the check. Each on its own: one that fails leaves the others rated."""
     for check_id in check_ids:
         check = db.get(MonitorCheck, check_id)
         if check is None or not check_runs(db, check):
@@ -355,8 +374,8 @@ def create_exception(
     switch = _follow(db, check, ran)
     db.commit()
     db.refresh(row)
-    _after_commit(db, switch, background_tasks)
-    _rerate(db, row, background_tasks)
+    _after_commit(db, row, switch, background_tasks)
+    _rerate(db, _part_checks(db, row), background_tasks)
     return _described(db, [row])[0]
 
 
@@ -373,19 +392,19 @@ def update_exception(
     actor: Actor = Depends(request_actor),
 ):
     """Full update of an exception (same payload as create); an ended one is 409. Its
-    effect stays, and a skip or no_rating keeps its check or cluster (422)."""
+    effect stays, and a skip or no_rating keeps its check, check type, server, tag or
+    cluster (422)."""
     row = _open(db, exception_id)
     if data.effect != row.effect or (
         row.effect in CHECK_BOUND_EFFECTS
-        and (
-            data.scope_value != row.scope_value
-            or (data.scope_kind == "cluster") != (row.scope_kind == "cluster")
-        )
+        and _anchor(data.scope_kind, data.scope_value) != _anchor(row.scope_kind, row.scope_value)
     ):
         raise HTTPException(
-            422, "An exception keeps its effect, a skip or no_rating its check or cluster"
+            422, "An exception keeps its effect, a skip or no_rating what its scope names"
         )
     check, ran = _before(db, row)
+    # A no_notify may move to another check: the one it leaves reports again.
+    left = _part_checks(db, row)
     _apply(db, row, data)
     row.updated_at = utcnow_naive()
     row.updated_by = actor.name
@@ -393,8 +412,8 @@ def update_exception(
     switch = _follow(db, check, ran)
     db.commit()
     db.refresh(row)
-    _after_commit(db, switch, background_tasks)
-    _rerate(db, row, background_tasks)
+    _after_commit(db, row, switch, background_tasks)
+    _rerate(db, list(dict.fromkeys([*left, *_part_checks(db, row)])), background_tasks)
     return _described(db, [row])[0]
 
 
@@ -419,7 +438,7 @@ def review_exception(
     db.refresh(row)
     if row.origin == "migration":
         # The review can be what puts it into effect (from_unread_list).
-        _rerate(db, row, background_tasks)
+        _rerate(db, _part_checks(db, row), background_tasks)
     return _described(db, [row])[0]
 
 
@@ -456,5 +475,5 @@ def end_exception(
     db.refresh(row)
     switch = _follow(db, check, ran)
     db.commit()
-    _after_commit(db, switch, background_tasks)
-    _rerate(db, row, background_tasks)
+    _after_commit(db, row, switch, background_tasks)
+    _rerate(db, _part_checks(db, row), background_tasks)

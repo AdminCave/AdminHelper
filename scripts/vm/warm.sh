@@ -37,13 +37,15 @@ HYDRATE_TIMEOUT=2700
 # slot_state <role> <vmid> <name> -> one line on whether the box on that VMID is
 # still the slot's: `ok`, `adopt <name>` for a slot recorded before names were (its
 # box passes every other check), or why not ("is gone", "carries lane …"). A slot
-# is reused only on this lane, with its role, without a scenario and under the
-# name clone gave it: the pool hands a freed VMID out again, to another lane, to a
-# scenario's box or to another checkout's warm box. The listing can still show a
-# recycled VMID under its last tenant's name (scripts/vm/tests/README.md), so
-# iter.sh and reap.sh hand the name on to vm.py, which reads it fresh.
-# The exit code of `list` is ignored on purpose: it is 74 when the listing finds
-# a leaked VM, and the JSON we care about is on stdout long before that.
+# is reused only on this lane, with its role, without a scenario, with a lease
+# that still runs (an expired box is the next vm.py call's to reap, also from
+# the parallel warm-up of another slot, R-1860) and under the name clone gave
+# it: the pool hands a freed VMID out again, to another lane, to a scenario's
+# box or to another checkout's warm box. The listing can still show a recycled
+# VMID under its last tenant's name (scripts/vm/tests/README.md), so iter.sh and
+# reap.sh hand the name on to vm.py, which reads it fresh. The exit code of
+# `list` is ignored on purpose: it is 74 when the listing finds a leaked VM, and
+# the JSON we care about is on stdout long before that.
 slot_state() {
   vm_py list --json 2>/dev/null | python3 -c '
 import json, sys
@@ -65,6 +67,8 @@ elif (v.get("role") or "") != role:
     print("carries role %s, not %s" % (v.get("role") or "none", role))
 elif v.get("scenario"):
     print("carries scenario %s, not a warm box" % v["scenario"])
+elif v.get("ttl") == "EXPIRED":
+    print("has an expired lease")
 elif not name:
     print("adopt %s" % (v.get("name") or ""))
 elif (v.get("name") or "") != name:

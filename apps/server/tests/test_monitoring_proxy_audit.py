@@ -260,3 +260,13 @@ def test_without_a_bound_actor_the_forward_names_none(
     )
     assert r.status_code == 200, r.text
     assert "x-ah-actor-id" not in seen[0] and "x-ah-actor-name" not in seen[0]
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout, httpx.ReadError, httpx.RemoteProtocolError])
+def test_failed_read_is_not_audited(test_client, db_session, admin_user, monkeypatch, error):
+    # A read changes nothing, however it fails. Counterpart of the `error` row of a write above.
+    _failing_monitoring(monkeypatch, error)
+    client = TestClient(test_client.app, raise_server_exceptions=False)
+    r = client.get("/api/monitoring/status", headers=_headers(client))
+    assert r.status_code >= 500, r.text
+    assert _proxy_rows(db_session) == []

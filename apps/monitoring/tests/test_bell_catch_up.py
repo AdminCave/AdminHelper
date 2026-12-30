@@ -269,6 +269,36 @@ def test_a_disabled_check_gets_the_all_clear_of_its_alarm(bell_db, hub, off):
     assert bell_record(bell_db, quiet) == (None, None)
 
 
+@pytest.mark.parametrize("muted", [False, True], ids=["heard", "muted"])
+def test_the_alarm_of_a_check_an_exception_holds_is_closed_and_says_so(bell_db, hub, muted):
+    # R-1903; muted or not: nobody would close it later, the check does not run.
+    from app.models import MonitorCheck
+
+    cid = seed(
+        bell_db, 0, status="critical", notified="ok", hub_status="critical", hub_sent_at=_EARLIER
+    )
+    with bell_db() as db:
+        db.get(MonitorCheck, cid).skipped_by = "window"
+        if muted:
+            db.add(
+                maintenance_window(
+                    id="mw-1",
+                    server_id="srv-1",
+                    kind="once",
+                    starts_at=_NOW - timedelta(minutes=5),
+                    ends_at=_NOW + timedelta(minutes=5),
+                    enabled=True,
+                )
+            )
+        db.commit()
+
+    catch_up_bell()
+
+    title = "[AdminHelper Monitor] chk-00: closed by an exception"
+    assert hub.posts == [("ok", "critical", title)]
+    assert bell_record(bell_db, cid) == ("ok", _EARLIER)
+
+
 @pytest.mark.skipif(not DB_URL.startswith("postgres"), reason="SQLite has no row locks")
 def test_a_row_another_session_holds_is_skipped(pg_sessionmaker, hub, monkeypatch):  # noqa: F811
     """FOR UPDATE SKIP LOCKED: a check whose row a dispatch holds is not sent and

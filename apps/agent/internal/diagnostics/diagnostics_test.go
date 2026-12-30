@@ -5,6 +5,7 @@
 package diagnostics
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -173,5 +174,39 @@ func TestDiagnosticsReportIsANewFile(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "AdminHelper agent diagnostics") {
 		t.Errorf("report %s lacks the header line: %q", out, data)
+	}
+}
+
+// A report that cannot be written is an error, and the half-written file does not stay in
+// the shared temp dir.
+func TestDiagnosticsFailedWriteLeavesNoFile(t *testing.T) {
+	tmp := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Setenv("TMP", tmp)
+	} else {
+		t.Setenv("TMPDIR", tmp)
+	}
+	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
+	t.Setenv("ADMINHELPER_FRP_DIR", t.TempDir())
+	t.Setenv("ADMINHELPER_LOG_DIR", t.TempDir())
+	full := errors.New("no space left on device")
+	orig := writeReport
+	writeReport = func(f *os.File, report string) error {
+		if err := orig(f, report[:len(report)/2]); err != nil {
+			t.Fatal(err)
+		}
+		return full
+	}
+	t.Cleanup(func() { writeReport = orig })
+
+	if err := Run("test"); !errors.Is(err, full) {
+		t.Errorf("Run = %v, want the write error", err)
+	}
+	left, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		t.Errorf("the temp dir holds %v after the failed write, want nothing", left)
 	}
 }

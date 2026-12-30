@@ -9,7 +9,9 @@ share. The time logic of once and weekly is app.maintenance's, so a window taken
 from monitor_maintenance runs exactly when it ran before.
 
 A check runs when its column is on and no skip is in force (R-1637): the column stays
-the switch of the system (module and template sync), the skip is the admin's."""
+the switch of the system (module and template sync), the skip is the admin's. A standing
+skip on the check itself is its switch; a timed one and one on a wider scope hold the
+check through the mark MonitorCheck.skipped_by (R-1903)."""
 
 from __future__ import annotations
 
@@ -21,7 +23,7 @@ from decimal import Decimal
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
-from sqlalchemy import and_, exists, func, or_
+from sqlalchemy import ColumnElement, and_, exists, false, func, or_
 from sqlalchemy.orm import Session
 
 from app.check_types import PUSH_ONLY_TYPES
@@ -50,6 +52,14 @@ SCOPE_RANK = {
 }
 
 
+# The scopes that take in whole checks (covers), all aside. A no_rating of one leaves the
+# state rated as ever and changes what is shown and reported of it (R-1903); of an object, a
+# rule or a cluster it takes part in the rating itself (load_rating_exceptions).
+CHECK_SCOPES = ("check", "check_type", "server", "tag")
+# What a check and its objects say while such a no_rating is active.
+NOT_RATED = "Not rated by exception"
+
+
 class ObjectKind(NamedTuple):
     check_type: str
     list_key: str
@@ -75,9 +85,9 @@ BINDABLE_KINDS = ("mount", "disk", "container", "guest-backup")
 # The VMIDs exclude_vmids takes as a number (check_configs, qm(1)).
 _VMIDS = range(100, 1_000_000_000)
 
-# The rows that apply for as long as they stand: a skip is permanent only (the API
-# refuses another duration); a timed no_rating is not plain (_PLAIN_NO_RATING), the
-# engine reads it with load_rating_exceptions.
+# The rows that apply for as long as they stand. A timed skip is not a check's switch
+# (_SKIP), it holds the check through the mark skipped_by; a timed no_rating is not plain
+# (_PLAIN_NO_RATING), the engine reads it with load_rating_exceptions.
 _STANDING = (
     MonitorException.duration_kind == "permanent",
     MonitorException.enabled.is_(True),
@@ -97,7 +107,8 @@ _PLAIN_NO_RATING = (
 
 # The SQL condition of a check a skip in force keeps from running, and the filter of the
 # checks that run; check_runs answers the latter for one loaded row.
-skipped = exists().where(MonitorException.check_id == MonitorCheck.id, *_SKIP)
+_switched_off = exists().where(MonitorException.check_id == MonitorCheck.id, *_SKIP)
+skipped = or_(MonitorCheck.skipped_by.is_not(None), _switched_off)
 runs = and_(MonitorCheck.enabled.is_(True), ~skipped)
 
 # Each character fnmatch reads as a wildcard, in the bracket that matches it alone.
@@ -686,9 +697,10 @@ def narrowest(
     """The narrowest exception in force that covers the check, or with ``obj`` (kind,
     name) this object of it, or None; ``tags`` are those of the check's server.
 
-    On the same scope a maintenance window wins over another exception, so the muted
-    reason of a server in its window stays "maintenance window"; the id settles the
-    rest, so the answer never depends on row order."""
+    A no_rating goes before a no_notify whatever their scopes (R-1903): of what is not
+    rated nothing is left to report. On the same scope a maintenance window wins over
+    another exception, so the muted reason of a server in its window stays "maintenance
+    window"; the id settles the rest, so the answer never depends on row order."""
     applying = [
         e
         for e in exceptions
@@ -700,27 +712,43 @@ def narrowest(
         return None
     return min(
         applying,
-        key=lambda e: (SCOPE_RANK[e.scope_kind], not is_maintenance_shaped(e), e.id),
+        key=lambda e: (
+            e.effect != "no_rating",
+            SCOPE_RANK[e.scope_kind],
+            not is_maintenance_shaped(e),
+            e.id,
+        ),
     )
 
 
 def load_no_notify(db: Session) -> list[MonitorException]:
     """The no_notify exceptions that can be in force: enabled and not ended. Whether
-    they apply is the caller's question: load_muting reads their state now, the
-    history draws the windows over time."""
+    they apply is the caller's question: the history draws the windows over time."""
+    return _load_open(db, MonitorException.effect == "no_notify")
+
+
+def _load_muting_rows(db: Session) -> list[MonitorException]:
+    """load_no_notify and the no_rating exceptions of whole checks, which are not reported
+    either (R-1903)."""
+    unrated = and_(
+        MonitorException.effect == "no_rating", MonitorException.scope_kind.in_(CHECK_SCOPES)
+    )
+    return _load_open(db, or_(MonitorException.effect == "no_notify", unrated))
+
+
+def _load_open(db: Session, *conditions: ColumnElement[bool]) -> list[MonitorException]:
     return (
         db.query(MonitorException)
         .filter(
-            MonitorException.effect == "no_notify",
-            MonitorException.enabled.is_(True),
-            MonitorException.ended_at.is_(None),
+            *conditions, MonitorException.enabled.is_(True), MonitorException.ended_at.is_(None)
         )
         .all()
     )
 
 
 class Muting(NamedTuple):
-    """The no_notify exceptions active at one time and, by server, the tags they name."""
+    """The exceptions over whole checks active at one time and, by server, the tags they
+    name: those that mute a check (load_muting) or keep it from running (load_wide_skips)."""
 
     exceptions: list[MonitorException]
     tags: dict[str, frozenset[str]]
@@ -731,21 +759,52 @@ class Muting(NamedTuple):
         check_type: str | None,
         server_id: str | None,
         now_utc: datetime,
+        obj: tuple[str, str] | None = None,
     ) -> MonitorException | None:
-        """The narrowest of them that covers the check."""
+        """The narrowest of them that covers the check, or with ``obj`` this object of it, a
+        no_rating before a no_notify: with one the check is not rated, its state only holds
+        what it would be rated as."""
         tags = self.tags.get(server_id, frozenset()) if server_id else frozenset()
-        return narrowest(self.exceptions, check_id, check_type, server_id, now_utc, tags=tags)
+        return narrowest(self.exceptions, check_id, check_type, server_id, now_utc, obj, tags)
+
+    def unrated(self) -> ColumnElement[bool]:
+        """The checks one of the no_rating ones covers, in SQL (covers, scope for scope).
+        Never NULL: a check without a server is in the rest a reader takes by negating it."""
+        covered = [_covered(e) for e in self.exceptions if e.effect == "no_rating"]
+        return func.coalesce(or_(false(), *covered), false())
+
+
+def _covered(exc: MonitorException) -> ColumnElement[bool]:
+    """covers for a scope of whole checks, as a condition on MonitorCheck."""
+    tagged = exists().where(
+        MonitorServerTag.server_id == MonitorCheck.server_id, MonitorServerTag.tag == exc.tag
+    )
+    if exc.scope_kind == "check":
+        return MonitorCheck.id == exc.check_id
+    if exc.scope_kind == "check_type":
+        of_type = MonitorCheck.check_type == exc.check_type
+        return of_type if exc.tag is None else and_(of_type, tagged)
+    if exc.scope_kind == "server":
+        return MonitorCheck.server_id == exc.server_id
+    return tagged
 
 
 def load_muting(db: Session, now_utc: datetime) -> Muting:
-    """The no_notify exceptions whose state at ``now_utc`` is active (exception_state),
-    for the alerter and the readers that name what mutes a check. A condition reads its
-    object as it is now, also for an earlier ``now_utc``: what the object reported then
-    is not kept. Whether that is fresh counts from ``now_utc``."""
-    rows = load_no_notify(db)
+    """The exceptions that keep a check from being reported, no_notify and no_rating of whole
+    checks, whose state at ``now_utc`` is active (exception_state), for the alerter and the
+    readers that name what mutes a check. A condition reads its object as it is now, also
+    for an earlier ``now_utc``: what the object reported then is not kept. Whether that is
+    fresh counts from ``now_utc``."""
+    rows = _load_muting_rows(db)
     observed = load_observed(db, rows, now_utc)
     active = [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
     return Muting(active, load_tags(db, active))
+
+
+def is_rated(db: Session, check: MonitorCheck, now_utc: datetime) -> bool:
+    """Whether no no_rating of whole checks takes in the loaded check at ``now_utc``."""
+    over = load_muting(db, now_utc).over(check.id, check.check_type, check.server_id, now_utc)
+    return over is None or over.effect != "no_rating"
 
 
 def load_mutings(db: Session, times: Iterable[datetime]) -> dict[datetime, Muting]:
@@ -755,7 +814,7 @@ def load_mutings(db: Session, times: Iterable[datetime]) -> dict[datetime, Mutin
     times = set(times)
     if not times:
         return {}
-    rows = load_no_notify(db)
+    rows = _load_muting_rows(db)
     candidates = _observed_rows(db, rows)
     fresh = {now_utc: _fresh_rows(candidates, now_utc) for now_utc in times}
     read = {row.check_id for at in fresh.values() for row in at}
@@ -774,11 +833,61 @@ def check_runs(db: Session, check: MonitorCheck) -> bool:
     """``runs`` for one loaded check: its column on and no skip in force."""
     if check.enabled is not True:
         return False
-    return not db.query(exists().where(MonitorException.check_id == check.id, *_SKIP)).scalar()
+    return not db.query(exists().where(MonitorCheck.id == check.id, skipped)).scalar()
+
+
+def load_wide_skips(db: Session, now_utc: datetime) -> Muting:
+    """The skips active at ``now_utc`` that hold a check through its mark (skipped_by):
+    those of a check with a duration and those of a check type, a server or a tag."""
+    rows = (
+        db.query(MonitorException)
+        .filter(
+            MonitorException.effect == "skip",
+            MonitorException.enabled.is_(True),
+            MonitorException.ended_at.is_(None),
+            or_(
+                MonitorException.scope_kind.in_(("check_type", "server", "tag")),
+                and_(
+                    MonitorException.scope_kind == "check",
+                    MonitorException.duration_kind != "permanent",
+                ),
+            ),
+        )
+        .all()
+    )
+    active = [e for e in rows if exception_state(e, now_utc)[0] == "active"]
+    return Muting(active, load_tags(db, active))
+
+
+def running_now(db: Session, checks: Iterable[MonitorCheck], now_utc: datetime) -> set[str]:
+    """The ids of ``checks`` that run at ``now_utc`` by the exceptions themselves. The mark
+    runs and check_runs read follows them within a minute (exception_sync); what starts a
+    run, writes its result or reports it must not wait for it: a server goes down as its
+    window opens, and a run under way then would raise an alarm (R-1903). Reads the switch
+    from the database, not from the loaded checks."""
+    checks = list(checks)
+    if not checks:
+        return set()
+    off = {
+        row.id
+        for row in db.query(MonitorCheck.id)
+        .filter(
+            MonitorCheck.id.in_([c.id for c in checks]),
+            or_(MonitorCheck.enabled.is_not(True), _switched_off),
+        )
+        .all()
+    }
+    skips = load_wide_skips(db, now_utc)
+    return {
+        c.id
+        for c in checks
+        if c.id not in off and skips.over(c.id, c.check_type, c.server_id, now_utc) is None
+    }
 
 
 def check_skips(db: Session, check_id: str) -> list[MonitorException]:
-    """The skips in force on one check, by id."""
+    """The skips one check is switched off with, by id; not those that hold it through
+    its mark (skipped_by): its switch does not end them."""
     return (
         db.query(MonitorException)
         .filter(MonitorException.check_id == check_id, *_SKIP)
@@ -787,13 +896,34 @@ def check_skips(db: Session, check_id: str) -> list[MonitorException]:
     )
 
 
-def load_skips(db: Session) -> dict[str, MonitorException]:
-    """The skip in force of each check that has one, by check id, for readers of many
-    checks. Of two on one check (the API refuses a second) the lower id answers."""
+def load_own_skips(db: Session) -> dict[str, MonitorException]:
+    """The skip each check is switched off with, by check id. Of two on one check (the API
+    refuses a second) the lower id answers."""
     skips: dict[str, MonitorException] = {}
     for row in db.query(MonitorException).filter(*_SKIP).order_by(MonitorException.id):
         skips.setdefault(row.check_id, row)
     return skips
+
+
+def load_skips(db: Session) -> dict[str, MonitorException]:
+    """The skip that keeps each skipped check from running, by check id, for readers of
+    many checks: the one it is switched off with, else the one that holds it now
+    (skipped_by)."""
+    own: dict[str, MonitorException] = {}
+    held: dict[str, MonitorException] = {}
+    # One query for both: the template sync reads them once per server (R-2138).
+    rows = (
+        db.query(MonitorException, MonitorCheck.id)
+        .outerjoin(MonitorCheck, MonitorCheck.skipped_by == MonitorException.id)
+        .filter(or_(MonitorCheck.id.is_not(None), and_(*_SKIP)))
+        .order_by(MonitorException.id)
+    )
+    for row, held_id in rows:
+        if held_id is None:
+            own.setdefault(row.check_id, row)
+        else:
+            held[held_id] = row
+    return held | own
 
 
 def load_no_rating(db: Session, check_id: str) -> list[MonitorException]:
@@ -811,11 +941,21 @@ def load_no_rating(db: Session, check_id: str) -> list[MonitorException]:
 def load_rating_exceptions(
     db: Session, check_id: str, now_utc: datetime, cluster: str | None = None
 ) -> list[MonitorException]:
-    """The no_rating exceptions of a check's objects and rules, and of ``cluster``, the one
-    its report names, whose state at ``now_utc`` is active: timed, bound and conditional
-    ones too, unlike load_no_rating. Those of the cluster come last, else by id: the first
-    whose pattern matches excludes an object, and a bound one of the object must (see
-    broken_binding)."""
+    """The exceptions that keep a check's objects and rules, and the guests of ``cluster``,
+    the one its report names, out of its rating: those of load_part_exceptions but the
+    no_notify ones. The first whose pattern matches excludes an object: a skip before a
+    no_rating (R-1903), those of the cluster last, else by id, and a bound one of the object
+    must (see broken_binding)."""
+    parts = load_part_exceptions(db, check_id, now_utc, cluster)
+    return [e for e in parts if e.effect != "no_notify"]
+
+
+def load_part_exceptions(
+    db: Session, check_id: str, now_utc: datetime, cluster: str | None = None
+) -> list[MonitorException]:
+    """The exceptions over objects or rules of a check, and over the guests of ``cluster``,
+    the one its report names, whose state at ``now_utc`` is active: timed, bound and
+    conditional ones too, unlike load_no_rating."""
     scope = and_(
         MonitorException.check_id == check_id,
         MonitorException.scope_kind.in_(("object", "rule")),
@@ -829,11 +969,14 @@ def load_rating_exceptions(
         db.query(MonitorException)
         .filter(
             scope,
-            MonitorException.effect == "no_rating",
             MonitorException.enabled.is_(True),
             MonitorException.ended_at.is_(None),
         )
-        .order_by(MonitorException.scope_kind == "cluster", MonitorException.id)
+        .order_by(
+            MonitorException.effect != "skip",
+            MonitorException.scope_kind == "cluster",
+            MonitorException.id,
+        )
         .all()
     )
     observed = load_observed(db, rows, now_utc)

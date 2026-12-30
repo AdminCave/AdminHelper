@@ -248,6 +248,24 @@ done
 [ "$FILTERED_FAILED" -eq 0 ] && ok "AH_ONLY-filtered steps do not strict-fail" \
   || bad "filtered steps failed too: $(grep -m1 'strict-failed:' <<<"$OUT")"
 
+# A gofmt that fails prints nothing on stdout: that is no formatted tree (R-2420).
+GOFMT_SHIM="$WORK/bin-gofmt"; mkdir -p "$GOFMT_SHIM"; cp -a "$BARE/." "$GOFMT_SHIM/"
+printf '#!/bin/sh\necho "main.go:1:1: expected package" >&2\nexit 2\n' > "$GOFMT_SHIM/gofmt"; chmod +x "$GOFMT_SHIM/gofmt"
+OUT=$(PATH="$GOFMT_SHIM" AH_OUT_DIR="$WORK/out" AH_REQUIRED="gofmt" "$BARE/bash" "$RUN" lint --strict --only agent 2>&1); rc=$?
+[ $rc -eq 1 ] && grep -qE "FAIL +gofmt \(agent\)" <<<"$OUT" && ok "a gofmt that fails is red" || bad "failing gofmt: rc=$rc $(tail -5 <<<"$OUT")"
+printf '#!/bin/sh\nexit 0\n' > "$GOFMT_SHIM/gofmt"
+OUT=$(PATH="$GOFMT_SHIM" AH_OUT_DIR="$WORK/out" AH_REQUIRED="gofmt" "$BARE/bash" "$RUN" lint --strict --only agent 2>&1); rc=$?
+[ $rc -eq 0 ] && ok "a silent gofmt with exit 0 is green" || bad "clean gofmt: rc=$rc $(tail -5 <<<"$OUT")"
+# The ids the comment lists as lint/unit and the default set are the same list.
+LISTED=$(sed -n '/^#   lint\/unit:/,/^#   integration:/p' "$RUN" | sed '$d; s/^#   lint\/unit://; s/^#//' | tr '·' '\n' | tr -s ' ' '\n' | grep . | sort)
+DEFAULT=$(sed -n 's/^AH_REQUIRED_DEFAULT="\(.*\)"$/\1/p' "$RUN" | tr ' ' '\n' | sort)
+[ -n "$DEFAULT" ] && [ "$LISTED" = "$DEFAULT" ] && ok "the default required set names every lint/unit step of the comment" \
+  || bad "required set: $(diff <(echo "$LISTED") <(echo "$DEFAULT"))"
+# The desktop step builds with the lockfile as the CI does (R-2530).
+CARGO_STEP=$(grep -F 'run_step desktop-cargo ' "$RUN")
+[ "$(grep -o 'cargo clippy --locked\|cargo test --locked' <<<"$CARGO_STEP" | sort -u | wc -l)" = 2 ] \
+  && ok "clippy and cargo test run with --locked" || bad "desktop-cargo: $CARGO_STEP"
+
 # ══ pytest-internal skips + the run artifact (T4) ═════════════════════════════
 echo "── test-skips and the run artifact ──"
 # A python3 stub standing in for a pytest run that PASSES while quietly skipping

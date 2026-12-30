@@ -328,7 +328,7 @@ def merge(
 
 @dataclass(frozen=True)
 class Exception_:
-    """An exception on one check of an instance (the scopes are the mockup's, exceptions.ts;
+    """An exception on one check of an instance (the scopes came from the ADR 0004 mockup;
     here only what the rule model adds). `bound`: field → value it was taken for; it ends for
     good once a value differs (`ended_at`), even if the value comes back. `condition`: it is
     in force only while this holds; when that cannot be told it rests, so the object

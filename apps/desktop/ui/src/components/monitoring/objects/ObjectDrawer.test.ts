@@ -560,6 +560,74 @@ describe('ObjectDrawer', () => {
     expect(section('Regeln').textContent?.match(/ausgenommen/g)).toHaveLength(1);
   });
 
+  it('marks a rule that is rated but not reported, unless it is not rated either', async () => {
+    const muted = (id: string, key: string, state: MonitorException['state'] = 'active') => ({
+      ...ruleException(id, key, state),
+      effect: 'no_notify' as const,
+    });
+    api.exceptions.mockResolvedValue([
+      muted('e1', 'temp.warning'),
+      muted('e2', 'temp.critical'),
+      ruleException('e3', 'temp.critical'),
+      muted('e4', 'state', 'resting'),
+    ]);
+    const details = { status: 'ok', values: { temp: 61 }, firing: ['temp.warning'], resting: [] };
+    store.set({
+      checks: [
+        check({ state: { status: 'warning', details } } as unknown as Partial<MonitorCheck>),
+      ],
+      servers: [],
+    });
+    show({}, true);
+    const rows = await ruleRowsShown();
+    await waitFor(() => expect(rows[0].dataset.muted).toBe('true'));
+    expect(rows.map((r) => r.dataset.muted)).toEqual(['true', undefined, undefined, undefined]);
+    expect(rows.map((r) => r.dataset.excepted)).toEqual([undefined, 'true', undefined, undefined]);
+    // It still shows how it is rated.
+    expect(rows[0].dataset.state).toBe('firing');
+    expect(rows[0].querySelector('td.origin')?.textContent).toContain('wird nicht gemeldet');
+    expect(
+      [...section('Ausnahme').querySelectorAll('.mark')].map((p) => p.textContent?.trim()),
+    ).toEqual([
+      '1 Regel(n) dieses Checks sind per Ausnahme aus der Bewertung genommen (siehe Regeln).',
+      '1 Regel(n) dieses Checks werden per Ausnahme bewertet, aber nicht gemeldet (siehe Regeln).',
+    ]);
+  });
+
+  it.each([
+    ['a window of its own', 'check', 'once', 'den ganzen Check'],
+    ['a skip of the server', 'server', 'permanent', 'den ganzen Server'],
+    ['a skip of a tag', 'tag', 'weekly', 'alle Server mit einem Tag'],
+  ] as const)('says that %s stopped the check in place of its switch', async (...row) => {
+    const [, scopeKind, durationKind, text] = row;
+    store.set({ checks: [check({ enabled: false })], servers: [] });
+    api.exceptions.mockResolvedValue([
+      { ...exception('e7', 'Umbau'), effect: 'skip', scopeKind, durationKind },
+    ]);
+    show({ exception: { ...HELD, effect: 'skip', scopeKind, reason: 'Umbau' } });
+    const actions = section('Check');
+    await waitFor(() =>
+      expect(actions.textContent).toContain(
+        `Eine Ausnahme für ${text} hält den Check an. Grund: Umbau`,
+      ),
+    );
+    expect(within(actions).queryByRole('button', { name: /ktivieren$/ })).toBeNull();
+  });
+
+  it('keeps the switch of a check that was switched off, and of one with a skipped object', async () => {
+    store.set({ checks: [check({ enabled: false })], servers: [] });
+    api.exceptions.mockResolvedValue([{ ...exception('e7', 'aus'), effect: 'skip' }]);
+    show({ exception: { ...HELD, effect: 'skip' } });
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(within(section('Check')).getByRole('button', { name: 'Aktivieren' })).toBeTruthy();
+    cleanup();
+    store.set({ checks: [check()], servers: [] });
+    show({ exception: { ...HELD, effect: 'skip', scopeKind: 'object' } });
+    expect(within(section('Check')).getByRole('button', { name: 'Deaktivieren' })).toBeTruthy();
+    expect(api.exceptions).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for the exceptions again when the dialog closes', async () => {
     show({}, true);
     let rows = await ruleRowsShown();
@@ -1059,6 +1127,12 @@ describe('ObjectDrawer', () => {
     rows = await ruleRowsShown();
     expect(rows.map((r) => r.dataset.state)).toEqual(['unknown', 'unknown', 'unknown', 'unrated']);
     expect(section('Regeln').textContent).not.toContain('61');
+    cleanup();
+    // One that is not rated keeps its values, but no rule of it counts as firing.
+    show({ status: 'ok', exception: { ...HELD, effect: 'no_rating', scopeKind: 'server' } }, true);
+    rows = await ruleRowsShown();
+    expect(new Set(rows.map((r) => r.dataset.state))).toEqual(new Set(['unrated']));
+    expect(section('Regeln').textContent).toContain('61');
   });
 
   it.each([

@@ -81,7 +81,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } from '$lib/stores/monitoring';
   import { canRunManually } from '$lib/models/monitoring';
   import { adoptNoteLines, ageText, cardNote } from '$lib/models/monitoringText';
-  import type { MonitorCheckType, MonitorFinding } from '$lib/api/types';
+  import { holderOf, holderText } from '$lib/models/monitorExceptions';
+  import { monitoringApi } from '$lib/api/monitoring';
+  import { currentSession } from '$lib/stores/session';
+  import type { MonitorCheckType, MonitorException, MonitorFinding } from '$lib/api/types';
 
   interface Props {
     /** The time "seit" counts from; by default the moment the objects came in. */
@@ -142,14 +145,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const hasServices = $derived(checksOf('service_process').length > 0);
   // The list loads when its dialog opens. It holds for the server it was opened on.
   let servicesFor = $state<string | null>(null);
-  // A switched-off check has no objects, so only this block keeps it in reach (R-1924), and so
-  // it is with one that has no result yet. A failed or cut-off read says nothing about the latter.
-  const switchedOff = $derived(checks.filter((c) => c.enabled === false));
-  const waiting = $derived.by(() => {
-    if (!st.loaded || st.error || st.truncated) return [];
-    const seen = new Set(objects.map((o) => o.checkId));
-    return checks.filter((c) => c.enabled !== false && !seen.has(c.id));
+  const seen = $derived(new Map(objects.map((o) => [o.checkId, o])));
+  const off = $derived(checks.filter((c) => c.enabled === false));
+  // Which exception holds a check is only in the exceptions (admins only): read once there is a
+  // check that does not run, and again when others stop or start. Without them the objects tell
+  // all but a window of the check's own; its switch then answers with the service's reason.
+  let exceptions = $state<MonitorException[]>([]);
+  const offIds = $derived(off.map((c) => c.id).join());
+  $effect(() => {
+    const session = currentSession();
+    if (!offIds || !session?.isAdmin) return;
+    let stale = false;
+    monitoringApi.fetchExceptions(session).then(
+      (list) => {
+        if (!stale) exceptions = list;
+      },
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
   });
+  // Only this block keeps a switched-off check in reach (R-1924), and so it is with one that has
+  // no result yet. One an exception holds is in the list with its objects, each marked; without
+  // any it stands here and says so in place of its switch. A failed or cut-off read says nothing
+  // about a check without a result.
+  const switchedOff = $derived(
+    off
+      .map((check) => {
+        const holder = holderOf(check, seen.get(check.id), exceptions, {
+          checkType: () => check.checkType,
+          tags: () => server?.tags ?? [],
+        });
+        return { check, heldBy: holder && holderText($t, holder) };
+      })
+      .filter((row) => row.heldBy === null || !seen.has(row.check.id)),
+  );
+  const waiting = $derived(
+    !st.loaded || st.error || st.truncated
+      ? []
+      : checks.filter((c) => c.enabled !== false && !seen.has(c.id)),
+  );
 
   // toggleCheck flips the check, so a second click before the reload would switch it off again.
   let switching = $state<string | null>(null);
@@ -400,20 +436,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <section class="block" aria-labelledby="objects-off">
       <h3 id="objects-off">{$t('monitoring.objects.off', { count: switchedOff.length })}</h3>
       <ul class="list-box off-list">
-        {#each switchedOff as c (c.id)}
+        {#each switchedOff as { check: c, heldBy } (c.id)}
           <li class="off-row">
             <span class="off-name">{c.name}</span>
             <span class="off-type">{c.checkType}</span>
+            {#if heldBy}<span class="off-held">{heldBy}</span>{/if}
             <Button size="sm" variant="ghost" onclick={() => openCheckEditor(c, c.serverId ?? '')}
               >{$t('action.edit')}</Button
             >
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={switching === c.id}
-              disabled={switching !== null}
-              onclick={() => void switchOn(c.id)}>{$t('monitoring.objects.switchOn')}</Button
-            >
+            {#if !heldBy}
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={switching === c.id}
+                disabled={switching !== null}
+                onclick={() => void switchOn(c.id)}>{$t('monitoring.objects.switchOn')}</Button
+              >
+            {/if}
           </li>
         {/each}
       </ul>
@@ -561,7 +600,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#key machine}
       <div class="block">
         <MonCard title={$t('monitoring.history.title')} status={null} defaultOpen={false}>
-          <HistoryPanel serverId={machine} serverName={name} {latencyChecks} />
+          <HistoryPanel serverId={machine} serverName={name} {latencyChecks} refresh={objects} />
         </MonCard>
       </div>
     {/key}
@@ -587,17 +626,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </Modal>
 {/if}
 
-<MonitorCheckModal
-  open={$checkEditor.open}
-  target={$checkEditor.target}
-  serverId={$checkEditor.serverId}
-  onClose={closeCheckEditor}
-  onSaved={() => void loadMonitoring()}
-/>
+{#if $checkEditor.open}
+  <MonitorCheckModal
+    target={$checkEditor.target}
+    serverId={$checkEditor.serverId}
+    onClose={closeCheckEditor}
+    onSaved={() => void loadMonitoring()}
+  />
+{/if}
 
-{#if machine}
+{#if machine && maintOpen}
   <MaintenanceModal
-    open={maintOpen}
     editing={null}
     serverId={machine}
     onClose={() => (maintOpen = false)}
@@ -794,7 +833,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     flex: 1;
     color: var(--text-strong);
   }
-  .off-type {
+  .off-type,
+  .off-held {
     font-size: var(--text-xs);
     color: var(--text-subtle);
   }

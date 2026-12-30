@@ -46,20 +46,20 @@ mod validation;
 mod workspace;
 
 use commands::{
-    ansible_run, api_proxy, change_password, check_server_cert, delete_password, delete_workspace,
-    device_identity, device_name, end_session, enroll_with_token, export_browser_p12,
-    fetch_connections_jwt, fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions,
-    list_workspaces, load_connections, load_settings, login, logout, open_connection,
-    open_connection_stored, open_doc, open_launcher, open_workspace, password_state,
-    pin_server_cert, pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
+    ansible_run, api_proxy, change_password, delete_password, delete_workspace, device_identity,
+    device_name, end_session, enroll_with_token, export_browser_p12, fetch_connections_jwt,
+    fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions, list_workspaces,
+    load_connections, load_settings, login, logout, open_connection, open_connection_stored,
+    open_doc, open_launcher, open_workspace, password_state, pin_server_cert,
+    pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
     reset_server_cert_pin, resolve_connection, save_connections, save_password, save_settings,
     save_workspace, sftp_cancel, sftp_download, sftp_list, sftp_mkdir, sftp_upload,
-    sftp_upload_dropped, start_notification_stream, start_session, start_tunnel,
-    stop_notification_stream, stop_tunnel, sync_connections, terminal_ack, terminal_attach,
-    terminal_broadcast, terminal_broadcast_state, terminal_close, terminal_close_all,
-    terminal_detach, terminal_dock, terminal_open_ansible, terminal_open_ssh,
-    terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
-    terminal_set_broadcast, terminal_write, tunnel_status, workspace_context, write_export_csv,
+    sftp_upload_dropped, start_notification_stream, start_session, stop_notification_stream,
+    stop_tunnel, sync_connections, terminal_ack, terminal_attach, terminal_broadcast,
+    terminal_broadcast_state, terminal_close, terminal_close_all, terminal_detach, terminal_dock,
+    terminal_open_ansible, terminal_open_ssh, terminal_open_ssh_credential,
+    terminal_open_ssh_journal, terminal_resize, terminal_set_broadcast, terminal_write,
+    tunnel_status, workspace_context, write_export_csv,
 };
 use context::AppContext;
 use keyring_store::OsKeyring;
@@ -332,7 +332,6 @@ fn main() {
             logout,
             change_password,
             fetch_connections_jwt,
-            start_tunnel,
             refresh_tunnel,
             stop_tunnel,
             tunnel_status,
@@ -340,7 +339,6 @@ fn main() {
             generate_diagnostics,
             resolve_connection,
             api_proxy,
-            check_server_cert,
             reset_server_cert_pin,
             pin_server_cert,
             is_device_enrolled,

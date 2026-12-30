@@ -42,16 +42,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // The rows live here, not in config: a row without a mount or with a repeated
   // mount stays on screen but is not stored.
-  let rows = $state<Row[]>([]);
-  // The template editor keys its check cards by index: removing a card hands
-  // this field the next card's config, and the rows have to follow it.
-  let seededFrom: MonitorCheckConfig | undefined;
-  $effect.pre(() => {
-    const c = config;
-    if (c === seededFrom) return;
-    seededFrom = c;
-    rows = untrack(() => Object.entries(c.disk_overrides ?? {}).map(([m, o]) => newRow(m, o)));
-  });
+  // Read once: each check card keeps its own field (MonitoringTemplateModal keys them).
+  let rows = $state<Row[]>(
+    untrack(() => Object.entries(config.disk_overrides ?? {}).map(([m, o]) => newRow(m, o))),
+  );
 
   let duplicates = $derived.by(() => {
     const mounts = rows.map((r) => r.mount.trim()).filter(Boolean);

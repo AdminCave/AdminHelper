@@ -14,6 +14,7 @@ import type {
 } from '$lib/bridge/types';
 import { tNow } from '$lib/i18n';
 import { parseTags, type ValidationResult } from './shared';
+import { isValidPort } from './portInterval';
 import { RDP_CUSTOM_SIZE_PATTERN } from './settings';
 export { parseTags };
 
@@ -164,17 +165,20 @@ export function hasPartialScheme(raw: string): boolean {
   }
 }
 
-export function validateConnection(c: Connection): ValidationResult {
-  if (!c.name) {
-    return { ok: false, message: tNow('validation.name.empty') };
-  }
+/** What both connection editors require of the target: an http(s) URL, or a host and a port. */
+export function validateTarget(c: {
+  kind: ConnectionKind;
+  url?: string | null;
+  host?: string | null;
+  port?: number | null;
+}): ValidationResult {
   if (c.kind === 'web') {
-    if (!c.url) return { ok: false, message: tNow('validation.url.empty') };
+    const raw = (c.url ?? '').trim();
+    if (!raw) return { ok: false, message: tNow('validation.url.empty') };
     // Only http/https reach open_connection (the browser); reject javascript:/file:/…
     // at the form boundary instead of relying solely on the Rust validate_web_url (3.67).
     // A value without "://" gets https:// in front, as the backend does it: `new URL` alone
     // would read the host of `host:8080` as a scheme and refuse it.
-    const raw = c.url.trim();
     if (hasPartialScheme(raw)) {
       return { ok: false, message: tNow('validation.url.partialScheme') };
     }
@@ -189,8 +193,19 @@ export function validateConnection(c: Connection): ValidationResult {
     }
     return { ok: true };
   }
-  if (!c.host) return { ok: false, message: tNow('validation.host.empty') };
-  return validateOptions(c);
+  if (!c.host?.trim()) return { ok: false, message: tNow('validation.host.empty') };
+  if (c.port != null && !isValidPort(c.port)) {
+    return { ok: false, message: tNow('infra.validation.portRange') };
+  }
+  return { ok: true };
+}
+
+export function validateConnection(c: Connection): ValidationResult {
+  if (!c.name) {
+    return { ok: false, message: tNow('validation.name.empty') };
+  }
+  const target = validateTarget(c);
+  return !target.ok || c.kind === 'web' ? target : validateOptions(c);
 }
 
 // A stored URL may carry user and password: every display shows it without them, while search,

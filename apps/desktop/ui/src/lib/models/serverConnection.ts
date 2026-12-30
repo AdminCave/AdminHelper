@@ -9,7 +9,7 @@
 
 import type { Connection, ConnectionKind } from '$lib/api/types';
 import { tNow } from '$lib/i18n';
-import { hasPartialScheme } from './connection';
+import { validateTarget } from './connection';
 import { parseTags, type ValidationResult } from './shared';
 export { parseTags };
 
@@ -102,16 +102,7 @@ export function formToPayload(form: ConnectionForm, serverName = ''): Partial<Co
 export function validateConnectionForm(form: ConnectionForm): ValidationResult {
   // With a server the own text is optional: the display name derives from the server's name.
   if (!form.serverId && !form.name.trim()) {
-    return { ok: false, message: tNow('infra.conn.validation.nameRequired') };
+    return { ok: false, message: tNow('validation.name.empty') };
   }
-  if (form.kind === 'web') {
-    const url = form.url.trim();
-    if (!url) return { ok: false, message: tNow('infra.conn.validation.urlRequired') };
-    if (hasPartialScheme(url)) {
-      return { ok: false, message: tNow('validation.url.partialScheme') };
-    }
-    return { ok: true };
-  }
-  if (!form.host.trim()) return { ok: false, message: tNow('infra.conn.validation.hostRequired') };
-  return { ok: true };
+  return validateTarget(form);
 }

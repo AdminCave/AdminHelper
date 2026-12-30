@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# A ratchet (R-0726): each limit is today's largest function. Whoever splits it lowers the limit;
+# raise one only with the reason beside it.
+too-many-lines-threshold = 214 # main() in src/main.rs
+cognitive-complexity-threshold = 21 # src/rdp_embedded/session.rs

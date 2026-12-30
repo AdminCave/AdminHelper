@@ -201,6 +201,12 @@ Regelsatz ist ruffs Standard (seit 0.16, mit 0.17.4 rund 400 Regeln) ohne eigene
 Scope-Prüfer als Default-Argument (`lint.flake8-bugbear.extend-immutable-calls`, B008).
 Eine neue Regel stellt man dort ab, nicht per `per-file-ignores`.
 
+Groesse und Komplexitaet sind ein Ratchet: `C901`/`PLR0915` in `ruff.toml`, `too_many_lines` und
+`cognitive_complexity` in `apps/desktop/src-tauri/clippy.toml`, `max-lines`, `max-lines-per-function`
+und `complexity` in den beiden `eslint.config.js`. Jede Grenze ist der heutige Hoechstwert. Wer die
+groesste Funktion oder Datei aufteilt, senkt die Grenze im selben Commit auf den neuen Hoechstwert;
+angehoben wird sie nur mit Grund daneben. Go hat kein solches Gate.
+
 `scripts/tests/run.sh` lintet dieselben Pfade — die drei Komponenten im Schritt
 `ruff`, ganz `scripts/` im Schritt `ruff-vm` (Key `scripts`; die Id stammt aus der
 Zeit, als er nur `scripts/vm` abdeckte) — und findet ruff auch dann, wenn es nicht
@@ -527,7 +533,7 @@ Dev-Box: `vm.py sync` schliesst sie aus, damit auf einer Box `AH_REQUIRED` unges
 und die Box-Regel aus `run.sh` greift (alle Schritte eines schweren Layers Pflicht).
 
 ```bash
-export AH_REQUIRED="ruff ruff-vm shellcheck server-pytest monitoring-pytest ca-issuer-pytest go-agent desktop-ui-vitest web-vitest scripts vm-pytest dev-pytest"
+export AH_REQUIRED="ruff ruff-vm gofmt shellcheck server-pytest monitoring-pytest ca-issuer-pytest go-agent desktop-ui-vitest desktop-e2e-lint web-vitest scripts vm-pytest dev-pytest"
 ```
 
 Auf dieser Box deckt sich die Menge mit dem Default; ohne die Zeile gilt er. Die wirksame Menge druckt `run.sh` unter
@@ -582,7 +588,10 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `ledger.sh set-files`). Der Index wird mit `git write-tree` festgehalten.
 4. **Geloeschte Testdatei** (unter `tests/` oder `test/`, oder `*_test.*`, `test_*`, `*.test.*`, `*.spec.*`,
    `*.e2e.*`, `*.live.*`; eine Umbenennung zaehlt als Loeschung): nur mit einer committeten
-   `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`).
+   `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`). Liegt sie unter einem
+   Risikopfad (`scripts/dev/review-risk.txt`), braucht es dazu einen committeten Punkt
+   `Kevin JJJJ-MM-TT:` unter `## Entscheidungen`, der genau diese Datei nennt; auch `ledger.sh mark-done`
+   setzt den Haken sonst nicht.
 5. **`review.sh sec --staged`:** was nie in dieses oeffentliche Repo darf (Exit 4).
 6. **Verify:** das erste Kommando der `Verify:`-Zeile (`verify.sh <komp> --strict [-- <args>]` oder
    `run.sh quick --strict --only <komp>`; eine andere Ebene als `quick` ist Exit 2, eine schwerere
@@ -592,9 +601,9 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `run.sh[quick] <komp>: N passed, M failed, K skipped, T test-skips (-- <args>)`, die Argumente nur
    bei einem eingegrenzten Lauf.
 7. **Urteil:** `.ah-out/review/<slug>/<id>.verdict.json` des `reviewer`, juenger als jede gestagte
-   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum, den `review-snap.sh` ueber
-   die gestagten Pfade ohne das Ledger zieht: das Urteil gilt nur fuer den Stand, den der Pruefer
-   gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
+   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum des Index mit dem Ledger
+   aus `HEAD` (so, wie `review-snap.sh` ihn aus dem Arbeitsbaum zieht): das Urteil gilt nur fuer den
+   Stand, den der Pruefer gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
 8. **Index unveraendert** seit Schritt 3 (sonst Exit 2).
 9. **Haken:** `ledger.sh mark-done` mit der Summary-Zeile als `Evidenz:`; war es die letzte offene Task,
    geht der Kopf von `aktiv` auf `bereit`.
@@ -602,8 +611,8 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
     `Test-Löschung:`-Zeile, nimmt `task-close.sh` ihn zurueck (`git reset --soft HEAD^`, Exit 4).
 
 Exit-Codes: `0` committet · `2` Eingabe, Staging oder Index · `3` Suite rot, Urteil fehlt, Testdatei
-ohne Ankuendigung · `4` private Datei oder Token im Diff, geaenderte Ankuendigung · `74` Suite nicht
-lauffaehig oder Handarbeits-Task. Nach einem Fehler in Schritt 9 oder 10 setzt ein zweiter Lauf
+ohne Ankuendigung oder unter einem Risikopfad ohne Kevins Punkt · `4` private Datei oder Token im
+Diff, geaenderte Ankuendigung · `74` Suite nicht lauffaehig oder Handarbeits-Task. Nach einem Fehler in Schritt 9 oder 10 setzt ein zweiter Lauf
 dieselbe Zeile neu.
 
 `ledger.sh` ist die einzige Stelle, die Task-Status, Haken und Kopf eines Ledgers schreibt (`start`,
@@ -755,7 +764,8 @@ python3 scripts/dev/roadmap.py stats [--days 30]
   schon, ist das Exit 4 mit ihrer ID, und ein leerer Commit `roadmap: dedup <key> -> R-nnnn`
   haelt die Weigerung fuer `stats` fest.
 - `status` setzt den Status und verschiebt die Zeile in den Abschnitt, der zu ihm gehoert.
-  Erlaubt sind nur die Uebergaenge der Tabelle `TRANSITIONS` im Skript (sonst Exit 2);
+  Erlaubt sind nur die Uebergaenge der Tabelle `TRANSITIONS` im Skript (sonst Exit 2); eine
+  `blockiert`-Zeile ohne Ledger (Kevins Handarbeit) schliesst direkt nach `abgeschlossen`;
   derselbe Status erneut sortiert eine falsch abgelegte Zeile ein und macht aus einem Alias
   das Wort. `--note` ersetzt die Notiz in Klammern, `--clear-note` leert sie; ohne beide bleibt sie
   stehen, denn sie traegt oft Kevins Wort, das `approve` sucht (R-0438). Nur wer eine Zeile aus
@@ -786,6 +796,10 @@ python3 scripts/dev/roadmap.py stats [--days 30]
   Schreiben der Datei.
 - `approve` ist `geplant` -> `freigegeben`, die Freigabe, die die Session nach dem Plan-Commit von `/feature-plan`
   setzt (CLAUDE.md §4); `--revoke` nimmt sie zurueck. Beide lassen die Notiz der Zeile stehen.
+  Es verlangt die Spalte `Ledger`, den Branch `feature/<slug>` und Kevins Wort in der Notiz: einen mit `; ` getrennten
+  Abschnitt, der mit `Kevin JJJJ-MM-TT:` beginnt und `angenommen` oder `diktiert` sagt (R-1807); für eine BUG- oder
+  REF-Zeile eines `klein-`-Zugs genügt `Dauerauftrag Kevin JJJJ-MM-TT`. Dasselbe verlangt `status`, wenn es eine Zeile
+  aus `geplant` oder `blockiert` nach `freigegeben` oder `aktiv` setzt (R-1814).
 - `sync` fragt `gh pr list --state merged`: eine Zeile im Status `pr`, deren PR-Spalte nur
   gemergte PRs nennt, wird `abgeschlossen <Merge-Tag> (PR #n)`. Eine Zeile in einem anderen
   Status (etwa eine Stufe mit mehreren PRs, noch `aktiv`) meldet es nur; `sync` ueberspringt
@@ -1058,22 +1072,6 @@ touch apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
 ```
 
 Diese Binary wird im CI/CD durch die echte frpc-Binary ersetzt.
-
-### Mockup der Monitoring-Neuordnung (Desktop-UI)
-
-Zur angenommenen Neuordnung des Monitorings ([ADR 0004](docs/adr/0004-monitoring-neuordnung.md)) gibt es ein
-klickbares Mockup mit fiktiven Daten. Es braucht weder Tauri noch Server oder Monitoring-Dienst, der Vite-Dev-Server
-reicht:
-
-```bash
-npm --prefix apps/desktop/ui run dev
-# dann im Browser: http://localhost:1420/mockup.html
-```
-
-Einstieg ist `apps/desktop/ui/mockup.html`, der Code liegt unter `apps/desktop/ui/src/mockups/monitoring-neu/`.
-`vite build` baut nur `index.html`, das Mockup kommt also nicht in den Desktop-Build;
-`src/mockups/monitoring-neu/isolation.test.ts` haelt das fest (keine weitere Build-Eingabe, kein Import aus dem
-Produkt).
 
 ### Go Agent
 
@@ -1500,8 +1498,8 @@ SKIP und fehlen im Artefakt, die Summary nennt sie, eine unbekannte Id ist Exit 
   VMID und den Namen aus `clone` (`.vm/warm.env`); `gui` ist eine zweite volle Box derselben
   Lane mit eigenem Slot fuer den GUI-Teil des Sammellaufs. Wieder genommen wird der Slot
   nur, solange `vm.py list` auf der VMID eine laufende Box der eigenen Lane mit seiner
-  Rolle, ohne Szenario und unter diesem Namen zeigt; einen Slot ohne Namen uebernimmt
-  `warm.sh` einmal. Danach ist jede Iteration inkrementell (`target/` +
+  Rolle, ohne Szenario, unter diesem Namen und mit laufender Frist zeigt; einen Slot ohne
+  Namen uebernimmt `warm.sh` einmal. Danach ist jede Iteration inkrementell (`target/` +
   `node_modules/` bleiben vom Sync ausgenommen) und dauert Minuten statt ~40:
   `bash scripts/vm/iter.sh <layer>` bzw. `iter.sh --desktop`; `iter.sh
   --cmd '<befehl>'` faehrt einen beliebigen Einzel-Befehl (z. B. ein Task-`Verify:`)
@@ -1694,8 +1692,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base <sha>] [--no-second-vm] 
   (Quarantaene in `tasks/private/seen.md`); dreimal identisch rot ⇒ eine frische zweite VM
   (Worktree `.ah-worktrees/w2`, Lane `w2`): dort gruen ⇒ `unbestaetigt`,
   dort rot ⇒ Gegenprobe auf dem letzten PASS-Commit — Basis gruen ⇒ `reg` (Roadmap-Zeile
-  Klasse REG mit Dedup-Key `reg:<schritt>` plus `tasks/reg-<datum>-<schritt>.md`; `seen.md`
-  sperrt denselben Fund 30 Tage, der Dedup-Key, solange seine Zeile offen ist), Basis ebenfalls
+  Klasse REG mit Dedup-Key `reg:<schritt>` plus `tasks/reg-<datum>-<schritt>.md`, ueber 40
+  Zeichen gekuerzt mit einer Pruefsumme des Schritts am Ende; `seen.md` sperrt denselben Fund gegen
+  dieselbe Basis 30 Tage, der Dedup-Key, solange seine Zeile offen ist), Basis ebenfalls
   rot ⇒ `extern`.
   Dreimal rot mit **unterschiedlichen** Markern ⇒ `fail` (reproduzierbar kaputt, aber ohne die
   stabile Signatur, die eine Regressions-Behauptung braucht — keine Zweit-VM).

@@ -1328,3 +1328,67 @@ def test_the_cluster_of_an_exception_upgrades_to_none_and_downgrades(monkeypatch
             assert conn.execute(text("SELECT id, scope_kind FROM monitor_exceptions")).all() == [
                 ("e-object", "object")
             ]
+
+
+def test_the_matrix_columns_upgrade_to_none_and_the_downgrade_ends_the_new_forms(monkeypatch):
+    # R-1903: existing checks and states carry no mark; the downgrade deletes the exceptions
+    # the code before does not know and keeps every other one.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    timed = ("permanent", "once")
+    known = {
+        ("skip", "check", "permanent"),
+        *(("no_rating", s, d) for s in ("object", "rule", "cluster") for d in timed),
+        *(
+            ("no_notify", s, d)
+            for s in ("check", "check_type", "server", "tag", "all")
+            for d in timed
+        ),
+    }
+    new = {
+        ("skip", "check", "once"),
+        *(("skip", s, d) for s in ("object", "check_type", "server", "tag") for d in timed),
+        *(("no_rating", s, d) for s in ("check", "check_type", "server", "tag") for d in timed),
+        *(("no_notify", s, d) for s in ("object", "rule") for d in timed),
+    }
+
+    def rows(conn):
+        query = text("SELECT effect, scope_kind, duration_kind FROM monitor_exceptions")
+        return {tuple(row) for row in conn.execute(query)}
+
+    with scratch_db(monkeypatch, "excmatrix") as (cfg, engine):
+        command.upgrade(cfg, "e7a9c1d3f5b8")  # just before the matrix
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'ping', '{}', '5m', 'critical')"
+                )
+            )
+            conn.execute(text("INSERT INTO monitor_states (check_id, status) VALUES ('c1', 'ok')"))
+
+        command.upgrade(cfg, "a9c1e3d5f7b0")
+        with engine.begin() as conn:
+            assert conn.execute(text("SELECT skipped_by FROM monitor_checks")).all() == [(None,)]
+            assert conn.execute(text("SELECT reporting FROM monitor_states")).all() == [(None,)]
+            for i, (effect, scope, duration) in enumerate(sorted(known | new)):
+                conn.execute(
+                    text(
+                        "INSERT INTO monitor_exceptions"
+                        " (id, scope_kind, effect, duration_kind, origin)"
+                        " VALUES (:id, :scope, :effect, :duration, 'api')"
+                    ),
+                    {"id": f"e{i}", "scope": scope, "effect": effect, "duration": duration},
+                )
+            assert rows(conn) == known | new
+
+        command.downgrade(cfg, "e7a9c1d3f5b8")
+        insp = inspect(engine)
+        assert "skipped_by" not in {c["name"] for c in insp.get_columns("monitor_checks")}
+        assert "reporting" not in {c["name"] for c in insp.get_columns("monitor_states")}
+        with engine.connect() as conn:
+            assert rows(conn) == known
+            assert conn.execute(text("SELECT check_id, status FROM monitor_states")).all() == [
+                ("c1", "ok")
+            ]

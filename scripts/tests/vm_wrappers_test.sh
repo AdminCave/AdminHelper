@@ -162,6 +162,19 @@ OUT=$(FAKE_LIST_JSON="$(running_json 3002 main server ah-server-main-dddd mb-424
 grep -q "recorded server VM 3002 carries scenario mb-4242, not a warm box — re-warming" <<<"$OUT" && ! grep -q "reuse server box" <<<"$OUT" \
   && ok "a scenario's server on the server slot's VMID is not reused, server_ip or not" || bad "server scenario: rc=$rc out=$OUT"
 
+# R-1860: the reaper of the next vm.py call takes an expired box, so it is no slot.
+reset_state
+printf 'desktop=3001\ndesktop_name=ah-desktop-main-aaaa\n' > "$AH_VM_STATE_DIR/warm.env"
+expired_json="$(running_json 3001 main desktop ah-desktop-main-aaaa)"
+OUT=$(FAKE_NEWID=3005 FAKE_LIST_JSON="${expired_json/\"scenario\"/\"ttl\": \"EXPIRED\", \"scenario\"}" bash "$WARM" desktop 2>&1); rc=$?
+[ $rc -eq 0 ] && grep -q "recorded desktop VM 3001 has an expired lease — re-warming" <<<"$OUT" \
+  && ! grep -q '^run 3001' "$FAKE_LOG" && [ "$(slot desktop)" = 3005 ] \
+  && ok "a box with an expired lease is not reused" || bad "expired: rc=$rc out=$OUT slot=$(slot desktop)"
+reset_state
+printf 'desktop=3001\ndesktop_name=ah-desktop-main-aaaa\n' > "$AH_VM_STATE_DIR/warm.env"
+OUT=$(FAKE_LIST_JSON="${expired_json/\"scenario\"/\"ttl\": \"0h05m\", \"scenario\"}" bash "$WARM" desktop 2>&1); rc=$?
+[ $rc -eq 0 ] && grep -q "reuse desktop box 3001" <<<"$OUT" && ok "a lease that still runs is reused" || bad "running lease: rc=$rc out=$OUT"
+
 echo "── warm.sh: the one-time clone ──"
 reset_state
 OUT=$(bash "$WARM" desktop 2>&1); rc=$?

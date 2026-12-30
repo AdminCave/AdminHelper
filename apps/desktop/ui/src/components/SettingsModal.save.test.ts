@@ -467,7 +467,7 @@ describe('SettingsModal — a dismiss with changes asks first (R-2066)', () => {
   const ask = vi.mocked(confirmDialog);
 
   function overlay(container: HTMLElement): HTMLElement {
-    return container.querySelector('.sm-overlay') as HTMLElement;
+    return container.querySelector('.modal-backdrop') as HTMLElement;
   }
 
   it('backdrop with changes asks, and declining keeps the dialog open', async () => {

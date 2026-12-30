@@ -623,6 +623,8 @@ class TestBellThroughProcessAlert:
     The state stub carries the bell's record like the row."""
 
     def _setup(self, monkeypatch, status_code=202):
+        from app.models import MonitorState
+
         monkeypatch.setattr(alerter, "SERVER_HUB_URL", "http://hub:8080")
         monkeypatch.setattr(alerter, "INTERNAL_API_KEY", "secret")
         clock = _Clock(_NOW)
@@ -639,7 +641,7 @@ class TestBellThroughProcessAlert:
 
         monkeypatch.setattr(alerter, "_dispatch", fake_dispatch)
         monkeypatch.setattr(alerter.httpx, "post", fake_post)
-        state = SimpleNamespace(
+        state = MonitorState(
             status="ok", notified_status="ok", message=None, hub_status=None, hub_sent_at=None
         )
         return clock, state, sent, posted
@@ -647,7 +649,11 @@ class TestBellThroughProcessAlert:
     @staticmethod
     def _transition(state, check, status):
         old, state.status = state.status, status
-        process_alert(_CapturingDb([make_rule()], state=state), check, old, status)
+        # The stub DB has no log rows, so no rule is ever in its cooldown here; a relapse
+        # held by the cooldown runs on real rows in test_alerter_cooldown.py.
+        process_alert(
+            _CapturingDb([make_rule(cooldown_minutes=0)], state=state), check, old, status
+        )
 
     def test_every_problem_goes_to_the_hub(self, monkeypatch):
         clock, state, sent, posted = self._setup(monkeypatch)

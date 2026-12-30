@@ -165,6 +165,8 @@ describe('language without a stored value (R-0660)', () => {
     expect(get(language)).toBe('de');
     expect(resolveLanguage(null)).toBe('de');
     expect(resolveLanguage('en')).toBe('en');
+    // A stored language this app does not have counts as none.
+    expect(resolveLanguage('fr')).toBe('de');
   });
 
   it('follows an English system', () => {

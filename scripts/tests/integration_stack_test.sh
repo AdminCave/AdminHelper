@@ -1502,9 +1502,9 @@ db_roles
 # Last, because it changes the hierarchy every later step would see. A device enrolled
 # before the rotation keeps working: client-ca.pem carries the retired intermediate, so its
 # leaf alone (as a browser .p12 presents it) still gets through, and it renews under the
-# new intermediate. After restarting ca-issuer (healthy) and then the gateway, the gateway
-# presents a leaf of the new access intermediate, a fresh enrollment gets one too, and the
-# frps trust bundle holds the old and the new tunnel intermediate.
+# new intermediate. After restarting ca-issuer (healthy) the running gateway loads the new
+# material by itself and presents a leaf of the new access intermediate, a fresh enrollment
+# gets one too, and the frps trust bundle holds the old and the new tunnel intermediate.
 health_of() { docker inspect --format '{{.State.Health.Status}}' "$(e2e_dc ps -q "$1" 2>/dev/null)" 2>/dev/null; }
 issuer_cn() { openssl x509 -noout -issuer -nameopt multiline 2>/dev/null | sed -n 's/^ *commonName *= *//p'; }
 # chain_cns — the subject CN of every certificate on stdin, in order, one per line.
@@ -1531,6 +1531,13 @@ PY
 gateway_takes_client5() {
     [ "$(reach --cert "$E2E_WORK/client5-fullchain.pem" --key "$E2E_WORK/client5.key")" = 401 ]
 }
+# gateway_presents <issuer CN> — whether the leaf the gateway shows on 443 comes from this issuer.
+gateway_presents() {
+    [ "$(openssl s_client -connect "localhost:$E2E_HTTPS_PORT" -servername localhost </dev/null 2>/dev/null \
+        | issuer_cn)" = "$1" ]
+}
+# gateway_run — which run of which gateway container is up; another one after a restart.
+gateway_run() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' "$(e2e_dc ps -q gateway)" 2>/dev/null; }
 # renew_into <fullchain> <key> <csr> <out> — /ca/renew with this certificate: the new leaf with
 # its intermediate into E2E_WORK/<out>-fullchain.pem, the chain field (what the device trusts
 # from now on) into <out>-chain.pem. Non-zero, the error in <out>-renew.err, when it fails.
@@ -1591,7 +1598,7 @@ issuer_reached() {
     is_generation "$(trust_of "$E2E_WORK/client5-fullchain.pem" "$E2E_WORK/client5.key")"
 }
 ca_rotation() {
-    local token today status out leaf_only gw_issuer gw_chain frps_cns code gen0 gen1 chain1 chain2 inter1
+    local token today status out leaf_only gw_run gw_issuer gw_chain frps_cns code gen0 gen1 chain1 chain2 inter1
     today=$(date -u +%Y-%m-%d)
     token=$(e2e_dc exec -T server python -m app.cli mint-enroll-token --username admin 2>/dev/null | tr -d '\r\n')
     openssl ecparam -name prime256v1 -genkey -noout -out "$E2E_WORK/client5.key" 2>/dev/null
@@ -1624,19 +1631,20 @@ ca_rotation() {
     else
         bad "rotation: rotate-intermediates failed: $out"; return
     fi
+    gw_run=$(gateway_run)
     e2e_dc restart ca-issuer >/dev/null 2>&1
     until_ok 90 eval '[ "$(health_of ca-issuer)" = healthy ]' \
         || { bad "rotation: ca-issuer not healthy within 90 s after the restart"; return; }
     until_ok 30 issuer_reached \
         || { bad "rotation: the gateway does not reach the ca-issuer within 30 s after its restart"; return; }
 
-    # The window before the gateway restart (R-1054): the gateway still holds the old
-    # client-ca.pem, yet already passes the new generation through, and a leaf renewed there
+    # The window before the gateway has loaded the new material (R-1054): it may still hold the
+    # old client-ca.pem, yet already passes the new generation through, and a leaf renewed there
     # under the new intermediate gets through it with its fullchain, the root anchoring it.
     gen1=$(trust_of "$E2E_WORK/client5-fullchain.pem" "$E2E_WORK/client5.key")
     is_generation "$gen1" && [ "$gen1" != "$gen0" ] \
-        && ok "trust generation: before the gateway restart /ca/trust already names a new generation" \
-        || bad "trust generation before the gateway restart: '$gen1', the one before the rotation '$gen0'"
+        && ok "trust generation: right after the rotation /ca/trust already names a new generation" \
+        || bad "trust generation right after the rotation: '$gen1', the one before the rotation '$gen0'"
     if renew_into "$E2E_WORK/client5-fullchain.pem" "$E2E_WORK/client5.key" "$E2E_WORK/client5.csr" gen1; then
         chain1=$(generation_of "$E2E_WORK/gen1-chain.pem")
         inter1=$(der_hashes "$E2E_WORK/gen1-fullchain.pem" | sed -n 2p)
@@ -1646,17 +1654,25 @@ ca_rotation() {
             && [ "$inter1" != "$(der_hashes "$E2E_WORK/client5-fullchain.pem" | sed -n 2p)" ] \
             && [ "$code" = 401 ]; then
             ok "trust generation: a leaf renewed in the window comes from the new intermediate, its chain" \
-                "field hashes to the new generation, and its fullchain gets through the old gateway"
+                "field hashes to the new generation, and its fullchain gets through the gateway"
         else
             bad "trust generation, leaf renewed in the window: chain field '$chain1' (generation '$gen1')," \
-                "its intermediate '$inter1', HTTP '$code' through the old gateway, expected 401"
+                "its intermediate '$inter1', HTTP '$code' through the gateway, expected 401"
         fi
     else
         bad "trust generation: renewing in the window failed: $(tail -1 "$E2E_WORK/gen1-renew.err")"
     fi
-    e2e_dc restart gateway >/dev/null 2>&1
+    # Nobody restarts the gateway: it compares its material every 60 s and reloads nginx itself
+    # (apps/gateway/docker-entrypoint.sh, R-2374). Two rounds and some room.
+    if until_ok 150 gateway_presents "AdminHelper Access Intermediate $today" \
+        && [ -n "$gw_run" ] && [ "$(gateway_run)" = "$gw_run" ]; then
+        ok "rotation: the running gateway loads the new material by itself"
+    else
+        bad "rotation: 150 s after the rotation the gateway does not present the new material, or it was" \
+            "restarted (run before '$gw_run', now '$(gateway_run)')"; return
+    fi
     until_ok 60 gateway_takes_client5 \
-        || { bad "rotation: the gateway does not take a device certificate within 60 s after its restart"; return; }
+        || { bad "rotation: the gateway does not take a device certificate within 60 s after its reload"; return; }
 
     # a. status lists one retired intermediate per scope.
     status=$(e2e_dc run --rm --no-deps -T ca-issuer python -m app.cli status 2>&1)

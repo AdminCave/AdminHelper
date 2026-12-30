@@ -5,7 +5,8 @@
 """The exception API (R-1636, ADR 0004 §7): create, full update, end instead of delete,
 the list with and without ended ones and its filters, every refused combination (422),
 the retention of ended exceptions, and an exception made here muting a check; the skip
-and the no_rating on objects (R-1637), and a skip switching its check; the scopes rule
+and the no_rating on objects (R-1637), and a skip switching its check; the skip with a
+duration, or of a check type, a server or a tag (R-1903); the scopes rule
 and tag, the bound and the conditional exception, the review mark and what the list says
 of each one: its state, the objects it takes in and why it is up for review
 (docs/features/arch-monitoring-neu-p2b.md)."""
@@ -20,7 +21,13 @@ from app import scheduler as sched
 from app.alerter import muted_reason
 from app.core.time import utcnow_naive
 from app.exception_scope import OBJECT_KINDS, check_runs, check_skips
-from app.models import MonitorCheck, MonitorException, MonitorObjectState, MonitorState
+from app.models import (
+    MonitorCheck,
+    MonitorException,
+    MonitorObjectState,
+    MonitorServerTag,
+    MonitorState,
+)
 
 from ._helpers import seed_bell_check
 
@@ -199,8 +206,7 @@ def test_filters_and_order(client_db):
 @pytest.mark.parametrize(
     "over",
     [
-        {"effect": "skip"},
-        {"effect": "no_rating"},
+        {"effect": "no_rating", "scope_kind": "all", "scope_value": None},
         {"effect": "mute_me"},
         {"scope_kind": "object"},
         {"scope_kind": "rule"},
@@ -241,8 +247,7 @@ def test_filters_and_order(client_db):
         {"timezone": "Mars/Olympus"},
     ],
     ids=[
-        "effect_skip",
-        "effect_no_rating",
+        "no_rating_on_all",
         "effect_mute_me",
         "scope_object",
         "scope_rule",
@@ -508,11 +513,13 @@ def _checks(factory):
 
 
 def _scheduler_calls(monkeypatch):
+    from app import exception_sync
     from app.routers import exceptions as exceptions_router
 
     calls = []
-    monkeypatch.setattr(exceptions_router, "add_check", lambda c, *_: calls.append(("add", c)))
-    monkeypatch.setattr(exceptions_router, "remove_check", lambda c: calls.append(("remove", c)))
+    for module in (exceptions_router, exception_sync):
+        monkeypatch.setattr(module, "add_check", lambda c, *_: calls.append(("add", c)))
+        monkeypatch.setattr(module, "remove_check", lambda c: calls.append(("remove", c)))
     return calls
 
 
@@ -557,19 +564,19 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
 @pytest.mark.parametrize(
     "body",
     [
-        _skip(**_ONCE),
-        _skip(**_WEEKLY),
-        _payload(scope_kind="server", scope_value="srv-1", effect="skip"),
-        _payload(effect="skip"),
+        _payload(scope_kind="all", scope_value=None, effect="skip"),
+        _payload(scope_kind="rule", scope_value="m1", rule_key="x", effect="skip"),
+        _payload(scope_kind="server", scope_value="srv-1", effect="skip", condition=_COND),
         _skip("c-unknown"),
         _skip(object_kind="mount", object_pattern="/data"),
         _skip(condition=_COND),
-        _payload(scope_kind="check", scope_value="m1", effect="no_rating"),
-        _payload(scope_kind="server", scope_value="srv-1", effect="no_rating"),
-        _payload(scope_kind="rule", scope_value="m1", rule_key="x", effect="no_notify"),
+        _payload(scope_kind="check", scope_value="m1", effect="no_rating", bound_metric="size"),
+        _payload(scope_kind="check", scope_value="m1", effect="no_rating", object_kind="mount"),
+        _payload(scope_kind="rule", scope_value="m1", effect="no_notify"),
         _payload(scope_kind="rule", scope_value="m1", effect="no_rating"),
-        _no_rating(effect="no_notify"),
-        _no_rating(effect="skip"),
+        _no_rating(pattern="/data", effect="no_notify", bound_metric="size"),
+        _no_rating(effect="skip", condition=_COND),
+        _no_rating(pattern="/data", effect="skip", bound_metric="size"),
         _no_rating(kind=None),
         _no_rating(pattern=None),
         _no_rating(pattern=""),
@@ -597,19 +604,19 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         _cluster(rule_key="x"),
     ],
     ids=[
-        "skip_once",
-        "skip_weekly",
-        "skip_on_a_server",
-        "skip_on_a_check_type",
+        "skip_on_all",
+        "skip_on_a_rule",
+        "skip_on_a_server_with_a_condition",
         "skip_of_an_unknown_check",
         "skip_with_object_fields",
         "skip_with_a_condition",
-        "no_rating_on_a_check",
-        "no_rating_on_a_server",
-        "rule_no_notify",
+        "no_rating_on_a_check_bound",
+        "no_rating_on_a_check_with_an_object_kind",
+        "rule_no_notify_without_a_rule",
         "rule_without_key",
-        "object_no_notify",
-        "object_skip",
+        "bound_object_no_notify",
+        "object_skip_with_a_condition",
+        "object_skip_bound",
         "object_without_kind",
         "object_without_pattern",
         "object_pattern_empty",
@@ -791,6 +798,134 @@ def test_a_skip_sends_the_all_clear_of_its_checks_alarm(client_db, monkeypatch):
     assert len(posts) == 1
 
 
+# --- a skip with a duration, or of a check type, a server or a tag (R-1903) ---------
+# It holds its checks through their mark (app.exception_sync), before the answer.
+
+
+def _now(**over):
+    """A once running now."""
+    now = utcnow_naive()
+    ends = (now + timedelta(hours=1)).isoformat()
+    return {"duration_kind": "once", "starts_at": now.isoformat(), "ends_at": ends, **over}
+
+
+def _wide(kind, value, **over):
+    return _payload(scope_kind=kind, scope_value=value, effect="skip", **over)
+
+
+_HOLDING = {
+    "once": lambda: _skip(**_now()),
+    "check_type": lambda: _wide("check_type", "ping"),
+    "check_type_with_a_tag": lambda: _wide("check_type", "ping", tag="web"),
+    "server": lambda: _wide("server", "srv-1"),
+    "server_once": lambda: _wide("server", "srv-1", **_now()),
+    "tag": lambda: _wide("tag", "web"),
+}
+
+
+@pytest.mark.parametrize("form", _HOLDING)
+def test_a_timed_or_wide_skip_stops_its_checks_and_gives_them_back(client_db, monkeypatch, form):
+    client, factory = client_db
+    _check(factory)
+    _check(factory, "far", server_id="srv-2", check_type="http")
+    with factory() as db:
+        db.add(MonitorServerTag(server_id="srv-1", tag="web"))
+        db.commit()
+    calls = _scheduler_calls(monkeypatch)
+
+    r = client.post("/exceptions", json=_HOLDING[form]())
+    assert r.status_code == 201, r.text
+    assert calls == [("remove", "c1")]
+    assert client.get("/checks/c1").json()["enabled"] is False
+    assert client.get("/checks/far").json()["enabled"] is True
+
+    eid = r.json()["id"]
+    body = {**_HOLDING[form](), "enabled": False}
+    assert client.put(f"/exceptions/{eid}", json=body).status_code == 200
+    assert calls == [("remove", "c1"), ("add", "c1")]
+    assert client.put(f"/exceptions/{eid}", json=_HOLDING[form]()).status_code == 200
+    assert client.delete(f"/exceptions/{eid}").status_code == 204
+    assert calls == [("remove", "c1"), ("add", "c1")] * 2
+    assert client.get("/checks/c1").json()["enabled"] is True
+
+
+@pytest.mark.parametrize("duration", [_ONCE, _WEEKLY], ids=["once", "weekly"])
+def test_a_skip_may_be_timed(client_db, monkeypatch, duration):
+    client, factory = client_db
+    _check(factory)
+    _scheduler_calls(monkeypatch)
+    r = client.post("/exceptions", json=_skip(**duration))
+    assert r.status_code == 201, r.text
+    assert r.json()["durationKind"] == duration["duration_kind"]
+
+
+def test_a_permanent_skip_made_timed_and_back_keeps_its_check_stopped(client_db, monkeypatch):
+    client, factory = client_db
+    _check(factory)
+    calls = _scheduler_calls(monkeypatch)
+    eid = client.post("/exceptions", json=_skip()).json()["id"]
+
+    assert client.put(f"/exceptions/{eid}", json=_skip(**_now())).status_code == 200
+    assert (calls[-1], _runs(factory)) == (("remove", "c1"), False)
+    assert client.put(f"/exceptions/{eid}", json=_skip()).status_code == 200
+    assert (calls[-1], _runs(factory)) == (("remove", "c1"), False)
+    client.delete(f"/exceptions/{eid}")
+    assert (calls[-1], _runs(factory)) == (("add", "c1"), True)
+
+
+def test_a_window_and_the_switch_of_a_check_stand_side_by_side(client_db, monkeypatch):
+    client, factory = client_db
+    _check(factory)
+    calls = _scheduler_calls(monkeypatch)
+    own = client.post("/exceptions", json=_skip()).json()["id"]
+    window = client.post("/exceptions", json=_skip(**_now()))
+    assert window.status_code == 201, window.text
+
+    client.delete(f"/exceptions/{own}")
+    assert (calls, _runs(factory)) == ([("remove", "c1")], False)
+    client.delete(f"/exceptions/{window.json()['id']}")
+    assert (calls, _runs(factory)) == ([("remove", "c1"), ("add", "c1")], True)
+
+
+def test_a_wide_skip_closes_the_alarm_through_the_catch_up_only(client_db, monkeypatch):
+    # The request sends nothing itself: a hub that hangs would hold it once per check.
+    from app.bell_catch_up import catch_up_bell
+
+    client, factory = client_db
+    posts = []
+    monkeypatch.setattr("app.alerter.post_hub_event", lambda p, label: posts.append(p) or True)
+    monkeypatch.setattr("app.alerter.SERVER_HUB_URL", "http://hub:8080")
+    monkeypatch.setattr("app.alerter.INTERNAL_API_KEY", "secret")
+    _scheduler_calls(monkeypatch)
+    seed_bell_check(
+        factory, status="critical", notified_status="critical", hub_status="critical",
+        hub_sent_at=datetime(2026, 11, 20, 12, 0),
+    )  # fmt: skip
+
+    assert client.post("/exceptions", json=_wide("server", "srv-1")).status_code == 201
+    assert posts == []
+    catch_up_bell()
+    assert [(p["incident_key"], p["new_status"]) for p in posts] == [("check:chk-bell", "ok")]
+
+
+def test_a_sync_that_fails_does_not_fail_the_request(client_db, monkeypatch):
+    # The exception is stored: an error answer would make the caller store it twice.
+    from app import exception_sync
+
+    client, factory = client_db
+    _check(factory)
+    _scheduler_calls(monkeypatch)
+    hurried = []
+    monkeypatch.setattr(exception_sync, "hurry_exception_sync", lambda: hurried.append(True))
+
+    def boom(*args):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(exception_sync, "settle", boom)
+    assert client.post("/exceptions", json=_wide("server", "srv-1")).status_code == 201
+    assert hurried == [True]
+
+
 def test_a_no_rating_or_no_notify_leaves_the_scheduler_alone(client_db, monkeypatch):
     client, factory = client_db
     _checks(factory)
@@ -808,6 +943,9 @@ def test_a_no_rating_or_no_notify_leaves_the_scheduler_alone(client_db, monkeypa
     [
         (_skip(), _skip(effect="no_notify")),
         (_skip(), _skip("c2")),
+        (_skip(), _wide("server", "c1")),
+        (_wide("server", "web"), _wide("tag", "web")),
+        (_wide("tag", "web"), _wide("tag", "db")),
         (_no_rating(), _no_rating("m2")),
         (_no_rating(), _payload(scope_kind="check", scope_value="m1")),
         (_payload(), _skip()),
@@ -819,6 +957,9 @@ def test_a_no_rating_or_no_notify_leaves_the_scheduler_alone(client_db, monkeypa
     ids=[
         "skip_to_no_notify",
         "skip_to_another_check",
+        "skip_to_a_server_of_its_checks_id",
+        "server_skip_to_a_tag_of_its_name",
+        "tag_skip_to_another_tag",
         "no_rating_to_another_check",
         "no_rating_to_no_notify",
         "no_notify_to_skip",
@@ -1390,6 +1531,94 @@ def _service_states(factory):
         return state.status, state.notified_status, objects
 
 
+def test_a_skip_of_an_object_takes_it_out_at_once_and_gives_it_back(client_db, monkeypatch):
+    # R-1903: as a no_rating of it, and the check goes on with the others. The list older
+    # desktops read and send back does not know it: a round trip leaves it standing.
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _reported_problem(client, factory)
+
+    body = _no_rating("svc", "service", "nginx.service", effect="skip")
+    r = client.post("/exceptions", json=body)
+    assert r.status_code == 201, r.text
+    assert (r.json()["affected"], r.json()["state"]) == (1, "active")
+    eid = r.json()["id"]
+    status, notified, objects = _service_states(factory)
+    assert (status, notified, objects["nginx.service"]) == ("ok", "ok", ("not_collected", eid))
+    assert _runs(factory, "svc")
+
+    config = client.get("/checks/svc").json()["config"]
+    assert "nginx.service" not in config.get("ignore", [])
+    assert client.put("/checks/svc", json={"config": config}).status_code == 200
+    assert _row(factory, eid).ended_at is None
+
+    assert client.delete(f"/exceptions/{eid}").status_code == 204
+    status, _, objects = _service_states(factory)
+    assert (status, objects["nginx.service"]) == ("critical", ("critical", None))
+    assert [a[0] for a in sent] == ["svc"]
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"scope_kind": "check", "scope_value": "svc"},
+        {"scope_kind": "check_type", "scope_value": "service_process"},
+        {"scope_kind": "server", "scope_value": "srv-1"},
+        {"scope_kind": "tag", "scope_value": "lab"},
+    ],
+    ids=lambda s: s["scope_kind"],
+)
+def test_a_no_rating_of_whole_checks_changes_what_is_shown_and_reported(
+    client_db, monkeypatch, scope
+):
+    # R-1903: at once, and only that: the state stays rated, so its end shows it at once.
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    with factory() as db:
+        db.add(MonitorServerTag(server_id="srv-1", tag="lab"))
+        db.commit()
+
+    def shown():
+        rows = [client.get("/checks/svc").json(), client.get("/checks").json()[0]]
+        rows += [client.get("/status").json()[0], client.get("/status/server/srv-1").json()[0]]
+        states = {(r["state"]["status"], r["state"]["message"], r["enabled"]) for r in rows}
+        assert len(states) == 1
+        summary = client.get("/status/summary").json()
+        assert summary["total"] == 1
+        return *states.pop(), (summary["ok"], summary["critical"])
+
+    before = shown()
+    assert (before[0], before[3]) == ("critical", (0, 1))
+
+    r = client.post("/exceptions", json=_payload(**scope, effect="no_rating"))
+    assert r.status_code == 201, r.text
+    assert (r.json()["affected"], r.json()["state"]) == (1, "active")
+    assert shown() == ("ok", "Not rated by exception", True, (1, 0))
+    assert client.get("/status").json()[0]["mutedReason"] == "exception"
+    status, notified, objects = _service_states(factory)
+    assert (status, notified, objects["nginx.service"]) == ("critical", "ok", ("critical", None))
+
+    assert client.delete(f"/exceptions/{r.json()['id']}").status_code == 204
+    assert shown() == before
+    assert sent == []
+
+    # A check without a server is none of its own: it counts as ever.
+    with factory() as db:
+        db.add(MonitorCheck(id="far", name="far", check_type="http", config="{}", interval="5m"))
+        db.flush()
+        db.add(MonitorState(check_id="far", status="critical"))
+        db.commit()
+    r = client.post("/exceptions", json=_payload(**scope, effect="no_rating"))
+    summary = client.get("/status/summary").json()
+    assert (summary["total"], summary["ok"], summary["critical"]) == (2, 1, 1)
+    assert client.delete(f"/exceptions/{r.json()['id']}").status_code == 204
+
+    # One that is switched off as well shows the state it stopped with, as without one.
+    client.post("/exceptions", json=_payload(**scope, effect="no_rating"))
+    assert client.post("/checks/svc/toggle").json()["state"]["status"] == "critical"
+
+
 def _alerts(monkeypatch):
     from app.routers import exceptions as exceptions_router
 
@@ -1493,16 +1722,19 @@ def test_without_a_report_the_next_one_rates(client_db, monkeypatch):
     _reported_problem(client, factory)
     from app.routers import agent as agent_router
 
+    sent = []
+    monkeypatch.setattr(agent_router, "dispatch_alert_bg", lambda *a: sent.append(a))
     monkeypatch.setattr(agent_router, "_last_reports", {})
 
     client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
     assert _service_states(factory)[0] == "critical"
 
     client.post("/agent/srv-1/report", json=_failed_services())
-    # The agent's next report rates with the exception, held as any recovery.
-    status, _, objects = _service_states(factory)
+    # The agent's next report rates with the exception, as quietly as the request would have:
+    # no recovery hold and no recovery notification (R-1903).
+    status, notified, objects = _service_states(factory)
     assert objects["nginx.service"][0] == "not_collected"
-    assert status == "critical"
+    assert (status, notified, sent) == ("ok", "ok", [])
 
 
 def test_a_stale_report_is_not_rated_again(client_db, monkeypatch):

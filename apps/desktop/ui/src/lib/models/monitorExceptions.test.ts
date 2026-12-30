@@ -14,7 +14,7 @@ import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { get } from 'svelte/store';
-import type { MonitorObject } from '$lib/api/types';
+import type { MonitorException, MonitorObject } from '$lib/api/types';
 import { setLanguage, t } from '$lib/i18n';
 import {
   BINDABLE_KINDS,
@@ -25,13 +25,15 @@ import {
   clusterOf,
   coveredKeys,
   covers,
+  defaultEffect,
   draftProblem,
   draftState,
   effectLabel,
   fnmatchcase,
   hiddenGroup,
+  holderOf,
+  holderText,
   inWindow,
-  localInputToUtcIso,
   localTime,
   objectRef,
   objectsText,
@@ -41,13 +43,13 @@ import {
   scopeText,
   toInput,
   unmask,
-  utcIsoToLocalInput,
   windowDuration,
   windowEnd,
   type CoverContext,
   type ExceptionDraft,
   type ScopeTarget,
 } from './monitorExceptions';
+import { localInputToUtcIso, utcIsoToLocalInput } from '$lib/utils/localTime';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = join(HERE, '..', '..', '..', '..', '..', 'monitoring', 'app');
@@ -168,6 +170,19 @@ describe('the matrix of the monitoring service', () => {
     }
     // "Only for me" is a hub mute of the server, no effect the service knows.
     expect(SCOPES.filter((s) => SCOPE_EFFECTS[s].includes('mute_me'))).toEqual(['server']);
+  });
+
+  it('lists the gentler effect first and starts each scope with one it takes', () => {
+    const order = ['no_notify', 'no_rating', 'skip', 'mute_me'];
+    for (const s of SCOPES) {
+      expect(SCOPE_EFFECTS[s]).toEqual(order.filter((e) => SCOPE_EFFECTS[s].includes(e as 'skip')));
+      expect(SCOPE_EFFECTS[s]).toContain(defaultEffect(s));
+    }
+    expect(SCOPES.filter((s) => defaultEffect(s) === 'no_rating')).toEqual([
+      'object',
+      'cluster',
+      'rule',
+    ]);
   });
 
   it('knows the one kind a cluster exception takes', () => {
@@ -307,6 +322,74 @@ describe('which objects a scope takes in', () => {
 
   it('names an object by its check and key', () => {
     expect(objectRef(VAR)).toBe('c-mount\u0000var');
+  });
+});
+
+describe('the exception that holds a check and that its switch does not end', () => {
+  const ctx: CoverContext = { checkType: () => 'probe', tags: () => ['prod'] };
+  const check = { id: 'c1', serverId: 's1', enabled: false };
+  const skip = (over: Partial<MonitorException>): MonitorException =>
+    ({
+      effect: 'skip',
+      state: 'active',
+      scopeKind: 'server',
+      scopeValue: 's1',
+      durationKind: 'permanent',
+      tag: null,
+      reason: null,
+      ...over,
+    }) as MonitorException;
+  const own = skip({ scopeKind: 'check', scopeValue: 'c1' });
+  const ownWindow = { ...own, durationKind: 'weekly' as const };
+  const type = skip({ scopeKind: 'check_type', scopeValue: 'probe' });
+  const tag = skip({ scopeKind: 'tag', scopeValue: 'prod' });
+  const held = (exception: Partial<MonitorException>) =>
+    obj({ exception: { source: 'exception', ...exception } as MonitorObject['exception'] });
+
+  it('is the narrowest, whatever the order they come in', () => {
+    const all = [tag, skip({}), type, ownWindow];
+    for (const list of [all, [...all].reverse()]) {
+      expect(holderOf(check, undefined, list, ctx)?.scopeKind).toBe('check');
+      const wide = list.filter((e) => e !== ownWindow);
+      expect(holderOf(check, undefined, wide, ctx)?.scopeKind).toBe('check_type');
+    }
+  });
+
+  it('is not the permanent one of the check, which the switch ends, but the one beside it', () => {
+    expect(holderOf(check, held(own), [own], ctx)).toBeNull();
+    expect(holderOf(check, held(own), [own, skip({})], ctx)?.scopeKind).toBe('server');
+  });
+
+  it('is named by an object of the check where the exceptions are not known', () => {
+    const wide = skip({ reason: 'Umbau' });
+    expect(holderOf(check, held(wide), [], ctx)).toEqual({ scopeKind: 'server', reason: 'Umbau' });
+    // Without them a window of the check and its switch look the same.
+    expect(holderOf(check, held(ownWindow), [], ctx)).toBeNull();
+    expect(holderOf(check, held(skip({ scopeKind: 'object' })), [], ctx)).toBeNull();
+    expect(holderOf(check, held(skip({ effect: 'no_rating' })), [], ctx)).toBeNull();
+    expect(holderOf(check, undefined, [], ctx)).toBeNull();
+  });
+
+  it('is none for a check that runs, nor for one of another server or type', () => {
+    expect(holderOf({ ...check, enabled: true }, held(skip({})), [skip({})], ctx)).toBeNull();
+    const elsewhere = [
+      skip({ scopeValue: 's2' }),
+      skip({ scopeKind: 'check_type', scopeValue: 'tcp' }),
+      { ...type, tag: 'lab' },
+      skip({ scopeKind: 'tag', scopeValue: 'lab' }),
+      { ...ownWindow, scopeValue: 'c2' },
+    ];
+    expect(holderOf(check, undefined, elsewhere, ctx)).toBeNull();
+    // A check without a server has no tags.
+    expect(holderOf({ ...check, serverId: null }, undefined, [tag], ctx)).toBeNull();
+  });
+
+  it('reads with its reason, where it has one', () => {
+    setLanguage('de');
+    expect(holderText(get(t), { scopeKind: 'server', reason: null })).toBe(
+      'Eine Ausnahme für den ganzen Server hält den Check an.',
+    );
+    expect(holderText(get(t), { scopeKind: 'server', reason: 'Umbau' })).toMatch(/Grund: Umbau$/);
   });
 });
 

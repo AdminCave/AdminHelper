@@ -14,19 +14,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shirou/gopsutil/v4/sensors"
+
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/discovery"
 	"adminhelper-agent/internal/probe"
 )
 
 // stubReportHost stubs the collectors that do real, slow, host-dependent I/O so a test exercises the
-// report assembly, not the host (6.18): the 1s CPU sample, the docker/pvesh/zpool/smartctl
-// subprocess calls, the system state, the host facts lookups and the load gate's reading. Without
-// this the "unit" test sleeps >=1s and its result/duration depend on the host.
+// report assembly, not the host (6.18): the 1s CPU sample, the disks, the temperature sensors,
+// the docker/pvesh/zpool/smartctl subprocess calls, the system state, the host facts lookups and
+// the load gate's reading. Without this the "unit" test sleeps >=1s and its result/duration
+// depend on the host.
 func stubReportHost(t *testing.T) {
 	t.Helper()
 	oldInterval := cpuSampleInterval
 	cpuSampleInterval = 0
+	oldDisks, oldTemps := diskCollector, readTemperatures
+	diskCollector = func() []DiskInfo { return nil }
+	readTemperatures = func() ([]sensors.TemperatureStat, error) { return nil, nil }
 	oldPlugins := pluginCollectors
 	pluginCollectors.docker = func(context.Context) *DockerBlock { return nil }
 	pluginCollectors.proxmox = func(context.Context, *backupIndexCheck, time.Time) (*ProxmoxBlock, *backupIndexCheck) {
@@ -56,6 +62,7 @@ func stubReportHost(t *testing.T) {
 		readLoad = oldReadLoad
 		runDiscovery = oldDiscovery
 		cpuSampleInterval = oldInterval
+		diskCollector, readTemperatures = oldDisks, oldTemps
 		pluginCollectors = oldPlugins
 		serviceHealthCollector = oldSvc
 		systemStateCollector = oldSystemState
@@ -90,6 +97,23 @@ func TestBuildReportBasics(t *testing.T) {
 	// Without watched services there must be no legacy "services" key.
 	if _, ok := wire["services"]; ok {
 		t.Error("services gesetzt, obwohl keine Service-Namen uebergeben wurden")
+	}
+}
+
+func TestBuildReportDisksAndTemperatures(t *testing.T) {
+	stubReportHost(t)
+	diskCollector = func() []DiskInfo { return []DiskInfo{{Mount: "/srv"}} }
+	readTemperatures = func() ([]sensors.TemperatureStat, error) {
+		return []sensors.TemperatureStat{{SensorKey: "coretemp", Temperature: 41}}, nil
+	}
+
+	got := BuildReport(nil).Resources
+
+	if len(got.Disks) != 1 || got.Disks[0].Mount != "/srv" {
+		t.Errorf("disks = %+v, want the collected /srv", got.Disks)
+	}
+	if len(got.Temperatures) != 1 || got.Temperatures[0].Sensor != "coretemp" {
+		t.Errorf("temperatures = %+v, want the collected coretemp", got.Temperatures)
 	}
 }
 

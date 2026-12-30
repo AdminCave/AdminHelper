@@ -135,12 +135,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 </Panel>
 
-<AlertRuleModal
-  open={modalOpen}
-  {editing}
-  servers={$monitoringServers}
-  onClose={() => (modalOpen = false)}
-/>
+{#if modalOpen}
+  <AlertRuleModal {editing} servers={$monitoringServers} onClose={() => (modalOpen = false)} />
+{/if}
 
 <style>
   .mon-list-error {

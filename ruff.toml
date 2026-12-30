@@ -22,6 +22,9 @@ target-version = "py313"
 extend-exclude = ["docs", "data"]
 
 [lint]
+# Größe und Komplexität als Ratchet (R-0726): Die Grenzen unten (mccabe, pylint) sind der heutige
+# Höchstwert. Wer die größte Funktion aufteilt, senkt sie; anheben nur mit Grund daneben.
+extend-select = ["C901", "PLR0915"]
 # Ruffs Standardsatz (seit 0.16). Nicht übernommen, je mit Grund:
 ignore = [
     "UP031",   # %-Formatierung ist in den Skripten durchgängiger Stil, ohne Fehlerschutz-Gewinn
@@ -40,6 +43,12 @@ extend-immutable-calls = [
     "app.core.identity.require_scope",
     "app.core.identity.require_scope_brief",
 ]
+
+[lint.mccabe]
+max-complexity = 28 # update_check in apps/monitoring/app/routers/checks.py, verb_doctor in scripts/vm/vm.py
+
+[lint.pylint]
+max-statements = 88 # script_runner.py in apps/server/app/modules/hooks
 
 [lint.isort]
 known-first-party = ["app", "ah_common"]

@@ -4,7 +4,7 @@
 
 /// <reference types="node" />
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -61,5 +61,28 @@ describe('dictionary parity', () => {
     expect(asked.size, 'no t(...) call found: the pattern is stale').toBeGreaterThan(100);
     const missing = [...asked].filter((k) => !(k in translations.de) || !(k in translations.en));
     expect(missing.sort()).toEqual([]);
+  });
+});
+
+// R-0720: without a stored choice only a German browser gets German, every other one English.
+describe('language without a stored choice', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it.each([
+    ['de-AT', 'de'],
+    ['en-GB', 'en'],
+    ['fr-FR', 'en'],
+    ['', 'en'],
+  ])('%s gets %s', async (browser, expected) => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
+    vi.stubGlobal('navigator', { language: browser });
+    vi.resetModules();
+    const { language } = await import('./index');
+    let got = '';
+    language.subscribe((l) => (got = l))();
+    expect(got).toBe(expected);
   });
 });

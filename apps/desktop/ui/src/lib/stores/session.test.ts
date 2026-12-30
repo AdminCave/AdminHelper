@@ -27,7 +27,6 @@ import {
   login,
   logout,
   needsLogin,
-  isAuthenticated,
   ready,
   session,
   settings,
@@ -148,7 +147,6 @@ describe('session store', () => {
       vi.mocked(bridge.loadSettings).mockResolvedValue(baseSettings({ mode: 'local' }));
       await hydrate();
       expect(get(needsLogin)).toBe(false);
-      expect(get(isAuthenticated)).toBe(true);
     });
 
     it('the launcher never asks for a login, not even while it hydrates', async () => {

@@ -836,9 +836,9 @@ pg18_undo() {
 # Counts what backup.sh --keep would: its own names, regular files of this user, no link.
 backup_count() {
     local n=0 f D='[0123456789]'
-    for f in backups/adminhelper-backup-*.tar.gz; do
+    for f in backups/adminhelper-backup-*.tar.gz*; do
         # shellcheck disable=SC2254  # $D is meant as a pattern
-        case "${f##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz) ;; *) continue ;; esac
+        case "${f##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz | adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz.age | adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz.gpg) ;; *) continue ;; esac
         [ ! -f "$f" ] || [ -L "$f" ] || [ ! -O "$f" ] || n=$((n + 1))
     done
     log "Full backups in backups/: ${n}."
@@ -1300,7 +1300,10 @@ rollback_after_deploy() {
         local restore="${rs} ${BACKUP_ARCHIVE:-./backups/<neuestes>.tar.gz}"
         if [ "$SKIP_BACKUP" = 1 ]; then
             local last=""; local f
-            for f in backups/adminhelper-backup-*.tar.gz; do [ -e "$f" ] && last="$f"; done
+            # The newest by its name, encrypted or not.
+            for f in backups/adminhelper-backup-*.tar.gz{,.age,.gpg}; do
+                if [ -e "$f" ] && [[ $f > $last ]]; then last="$f"; fi
+            done
             restore="${rs} ${last:-<backup>} (this run made no backup, --skip-backup; that is the last backup before it)"
         fi
         [ "$incomplete" = 0 ] || die "$1 — Rollback auf ${INSTALLED_LABEL} UNVOLLSTAENDIG (siehe WARN), bitte manuell pruefen. The database may already be migrated by ${TARGET_VER}. Back: ${restore}; forward again: ./scripts/update.sh --ref ${TARGET}"
