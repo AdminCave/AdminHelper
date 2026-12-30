@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # arch-desktop-app-context — Desktop: Workspace und Keyring als expliziter AppContext — Task-Ledger
-Status: aktiv · Branch: feature/arch-desktop-app-context · Review: pro Task
+Status: bereit · Branch: feature/arch-desktop-app-context · Review: pro Task
 Spec: docs/features/arch-desktop-app-context.md (Roadmap R-0710)
 Heavy: linux-full — Anmeldung, Enrollment, Tunnel und RDP der Desktop-Journeys laufen über den neuen Kontext
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -59,8 +59,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/developer/desktop.html DE+EN
 Abhängt von: T4
 
-### T6 — Purge-Zweig aus `main()` in eine eigene Funktion  [ ]
+### T6 — Purge-Zweig aus `main()` in eine eigene Funktion  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/main.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @e8a9d6c75 2026-12-30T09:46:05+01:00
+Review: approve (.ah-out/review/arch-desktop-app-context/T6.verdict.json)
 Änderung: `main` begrenzt seit R-0726 die Länge einer Funktion (`clippy.toml`, 229 Zeilen, so lang ist `main()` dort); mit der Verdrahtung des Kontexts hat `main()` nach dem Basis-Merge 232. Der Purge-Zweig in `setup` (Purge fahren, Ergebnis loggen, mit dem Exit-Code enden) wird `purge_and_exit(&AppContext, …) -> !`, ohne geändertes Verhalten: gleiche Log-Zeilen, gleiche Exit-Codes, der Kontext und damit die Sperre des Workspace leben bis zum Prozessende.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)

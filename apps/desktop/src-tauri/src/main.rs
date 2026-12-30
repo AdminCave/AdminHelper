@@ -67,7 +67,7 @@ use std::sync::Arc;
 use tauri::plugin::TauriPlugin;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_log::{Target, TargetKind};
-use workspace::{Mode, Plan};
+use workspace::{Meta, Mode, Plan, WorkspaceId};
 
 /// The window of a workspace: as large as the one window before workspaces.
 const WORKSPACE_WINDOW: (f64, f64) = (1440.0, 900.0);
@@ -126,6 +126,31 @@ pub(crate) fn app_origin(url: &tauri::Url, dev: bool) -> bool {
 /// The navigation guard of every window.
 pub(crate) fn stay_on_app(url: &tauri::Url) -> bool {
     app_origin(url, cfg!(dev))
+}
+
+/// Deletes the workspace `id`, which `ctx` holds with its lock to the end of the process. The
+/// exit code tells the launcher how the device identity went.
+fn purge_and_exit(ctx: &AppContext, id: &WorkspaceId, meta: Option<&Meta>) -> ! {
+    let code = match launcher::purge(ctx, meta, |url| {
+        tauri::async_runtime::block_on(enrollment::reset_identity(ctx, url))
+    }) {
+        Ok(outcome) => {
+            log::info!("the workspace {id} is deleted ({outcome:?})");
+            launcher::purge_exit_code(outcome)
+        }
+        Err(e) => {
+            // The purge names a file that does not load and where it breaks; serde would quote
+            // the value it rejects, and no value from a file goes to the log.
+            let reason = match &e {
+                error::AppError::Json(_) => workspace::failure(&e),
+                _ => e.to_string(),
+            };
+            log::error!("the workspace {id} was not deleted: {reason}");
+            workspace::EXIT_FAILED
+        }
+    };
+    log::logger().flush();
+    std::process::exit(code);
 }
 
 fn main() {
@@ -218,31 +243,9 @@ fn main() {
                 }
                 Plan::Purge(held, meta) => {
                     // The workspace of this process, as for its window: its keyring prefix is
-                    // the one the purge deletes behind. Its exit code tells the launcher how
-                    // the device identity went.
+                    // the one the purge deletes behind.
                     let id = held.workspace.id.clone();
-                    let ctx = context(Some(held));
-                    let code = match launcher::purge(&ctx, meta.as_ref(), |url| {
-                        tauri::async_runtime::block_on(enrollment::reset_identity(&ctx, url))
-                    }) {
-                        Ok(outcome) => {
-                            log::info!("the workspace {id} is deleted ({outcome:?})");
-                            launcher::purge_exit_code(outcome)
-                        }
-                        Err(e) => {
-                            // The purge names a file that does not load and where it breaks;
-                            // serde would quote the value it rejects, and no value from a file
-                            // goes to the log.
-                            let reason = match &e {
-                                error::AppError::Json(_) => workspace::failure(&e),
-                                _ => e.to_string(),
-                            };
-                            log::error!("the workspace {id} was not deleted: {reason}");
-                            workspace::EXIT_FAILED
-                        }
-                    };
-                    log::logger().flush();
-                    std::process::exit(code);
+                    purge_and_exit(&context(Some(held)), &id, meta.as_ref())
                 }
                 Plan::Launcher => {
                     // After the migration, which hands the entries from before workspaces on.
