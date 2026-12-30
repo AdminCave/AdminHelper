@@ -5,8 +5,10 @@ Heavy: linux-full — Desktop-UI (Ausnahme-Dialog), Kommentar in docker-compose.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Server-Test: Mute-Zeitpunkte erst beim Lauf bilden (R-2666)  [ ]
+### T1 — Server-Test: Mute-Zeitpunkte erst beim Lauf bilden (R-2666)  [x]
 Komponente: server · Dateien: apps/server/tests/test_notification_incident_api.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_notification_incident_api.py) @dbf69bb55 2026-12-30T11:45:35+01:00
+Review: approve (.ah-out/review/klein-nachlese-49/T1.verdict.json)
 Änderung: `test_a_mute_lies_in_the_next_seven_days` parametrisiert Abstände statt fertiger Zeitpunkte und bildet `until` im Test.
 Beweis: volle Server-Suite kern-server-26 2026-12-30: 1 failed (beyond-7-days), 5162 passed, 2 skipped in 3758 s; Datei einzeln 35 passed.
 Dedup-Key: bug:server:test_notification_incident_api.py:test_a_mute_lies_in_the_next_seven_days
