@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-server-26 — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-26 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-26 · Review: pro Task
 Spec: docs/features/kern-server-26.md (Roadmap R-0902, R-2661)
 Heavy: linux-full — Server-API der Anmeldung
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -34,8 +34,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_login_name_limi
 Doku: docs/developer/server.html, docs/developer/api-reference.html, docs/admin/benutzer.html, docs/admin/troubleshooting.html, je DE+EN; changelog.d/kern-server-26.md
 Abhängt von: T1
 
-### T3 — R-2661: Eine Anmeldung zieht vom IP-Zähler nur ihre eigenen Versuche ab  [ ]
-Komponente: server · Dateien: apps/server/app/core/rate_limit.py, apps/server/app/modules/users/auth_router.py, apps/server/tests/test_login_name_limit.py, apps/server/tests/test_rate_limit.py, docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-server-26.md
+### T3 — R-2661: Eine Anmeldung zieht vom IP-Zähler nur ihre eigenen Versuche ab  [x]
+Komponente: server · Dateien: apps/server/app/core/rate_limit.py, apps/server/app/modules/users/auth_router.py, apps/server/tests/test_login_name_limit.py, apps/server/tests/test_rate_limit.py, docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-server-26.md, docs/features/kern-server-26.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_login_name_limit.py tests/test_login_brute_force.py tests/test_rate_limit.py tests/test_users.py tests/test_password_change.py) @80aecc1b8 2026-12-30T10:04:59+01:00
+Review: approve (.ah-out/review/kern-server-26/T3.verdict.json)
 Änderung: `refund()` im Backend zieht atomar den Zähler aus Name und Adresse vom IP-Zähler ab; `/login` und `/password` nutzen es statt des Zurücksetzens. `/bootstrap` bleibt, es gelingt nur einmal.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_login_name_limit.py tests/test_login_brute_force.py tests/test_rate_limit.py tests/test_users.py tests/test_password_change.py
 Beweis: apps/server/app/modules/users/auth_router.py:337 `_reset_rate_limit` nach jeder Anmeldung (Code-Lesung und Probe, R-2661)

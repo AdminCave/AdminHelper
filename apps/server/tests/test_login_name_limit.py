@@ -126,6 +126,36 @@ def test_a_sign_in_under_another_name_does_not_reset_name_and_address(
     assert login(ip)[0] == 429
 
 
+def test_a_sign_in_takes_only_its_own_attempts_off_the_address(login, admin_user, normal_user):
+    # R-2661: four guesses at others and a sign-in of one's own, over and over.
+    ip = "203.0.113.1"
+    for i in range(4):
+        assert login(ip, f"user{i}")[0] == 401
+    assert login(ip, "viewer", "viewerpass")[0] == 200
+    assert login(ip, "user4")[0] == 401
+    assert login(ip, "viewer", "viewerpass")[0] == 429
+
+
+def test_a_password_change_takes_only_its_own_attempts_off_the_address(
+    login, test_client, normal_headers
+):
+    ip = "203.0.113.1"
+
+    def change(current):
+        return test_client.post(
+            "/api/auth/password",
+            json={"current_password": current, "new_password": "a-new-secret"},
+            headers=normal_headers,
+        ).status_code
+
+    for i in range(3):
+        assert login(ip, f"user{i}")[0] == 401
+    assert change("falsch") == 400
+    assert change("viewerpass") == 204
+    # Three of the five are used up, the two of the change are back.
+    assert [login(ip, f"user{i}")[0] for i in range(3, 6)] == [401, 401, 429]
+
+
 def test_a_refused_certificate_does_not_count_for_the_name(login, admin_user):
     for i in range(12):
         status, wait = login(f"203.0.113.{i + 1}", headers=_gateway_headers(cn="viewer"))

@@ -28,6 +28,21 @@ class RateLimitBackend(Protocol):
     def get_count(self, key: str) -> int: ...
     def increment(self, key: str, window_seconds: int) -> int: ...
     def reset(self, key: str) -> None: ...
+    def refund(self, key: str, spent_key: str) -> None: ...
+
+
+# Atomic, or two calls at once would both read the spent count and take it off twice. Never below
+# zero and never on a missing key: DECRBY would create one that does not expire.
+_REFUND_LUA = """
+local spent = tonumber(redis.call('GET', KEYS[2]) or '0')
+redis.call('DEL', KEYS[2])
+if tonumber(redis.call('GET', KEYS[1]) or '0') <= spent then
+  redis.call('DEL', KEYS[1])
+elseif spent > 0 then
+  redis.call('DECRBY', KEYS[1], spent)
+end
+return 0
+"""
 
 
 class InMemoryBackend:
@@ -76,6 +91,19 @@ class InMemoryBackend:
         with self._lock:
             self._counters.pop(key, None)
 
+    def refund(self, key: str, spent_key: str) -> None:
+        """Takes the count of `spent_key` off `key` and drops `spent_key`."""
+        now = time.monotonic()
+        with self._lock:
+            spent, spent_until = self._counters.pop(spent_key, (0, 0.0))
+            count, until = self._counters.get(key, (0, 0.0))
+            if now < spent_until:
+                count -= spent
+            if count > 0 and now < until:
+                self._counters[key] = (count, until)
+            else:
+                self._counters.pop(key, None)
+
 
 class RedisBackend:
     def __init__(self, client) -> None:
@@ -116,6 +144,13 @@ class RedisBackend:
         except Exception as e:
             logger.warning("Redis del failed (%s): %s", key, type(e).__name__)
         self._fallback.reset(key)
+
+    def refund(self, key: str, spent_key: str) -> None:
+        try:
+            self._client.eval(_REFUND_LUA, 2, key, spent_key)
+        except Exception as e:
+            logger.warning("Redis refund failed (%s): %s", key, type(e).__name__)
+        self._fallback.refund(key, spent_key)
 
 
 _backend: RateLimitBackend | None = None

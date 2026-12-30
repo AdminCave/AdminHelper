@@ -94,7 +94,7 @@ def _check_rate_limit(ip: str) -> None:
     # Increment atomically and check the result. Reading the count here and incrementing only after
     # a failed verify let N parallel requests all see count=0, all pass, and all run bcrypt —
     # bypassing the limit and forcing bulk bcrypt work. INCR is the backend's race-free op, so every
-    # attempt counts up front; a successful login resets the counter via _reset_rate_limit (4.141).
+    # attempt counts up front; a successful login takes its own off again (_refund_attempts, 4.141).
     count = get_rate_limit_backend().increment(_rate_limit_key(ip), _WINDOW_SECONDS)
     if count > _MAX_ATTEMPTS:
         raise _too_many_attempts()
@@ -104,10 +104,10 @@ def _reset_rate_limit(ip: str) -> None:
     get_rate_limit_backend().reset(_rate_limit_key(ip))
 
 
-# Per user name (R-0902). Name and address together get the limit of the IP, but only a sign-in
-# under that name resets it. The name over all addresses it did not sign in from lately first
-# delays, then refuses. Such a refusal is one anyone can cause, so an address the name signed in
-# from never meets it: the account stays usable from there.
+# Per user name (R-0902). Name and address together get the limit of the IP, but only a sign-in or
+# a password change of that name resets it. The name over all addresses it did not sign in from
+# lately first delays, then refuses. Such a refusal is one anyone can cause, so an address the name
+# signed in from never meets it: the account stays usable from there.
 _NAME_FREE_ATTEMPTS = 5
 _NAME_MAX_ATTEMPTS = 10
 _NAME_DELAY_STEP = 1.5  # up to 7.5 s, below the web client's timeout of 15 s
@@ -134,10 +134,16 @@ def _count_name(username: str, ip: str) -> float:
     return max(count - _NAME_FREE_ATTEMPTS, 0) * _NAME_DELAY_STEP
 
 
+def _refund_attempts(username: str, ip: str) -> None:
+    # Only what this name counted: taking the counter of the address to zero would let anyone with
+    # an account of their own guess the passwords of others without end (R-2661).
+    get_rate_limit_backend().refund(_rate_limit_key(ip), _name_key("name", username, ip))
+
+
 def _name_signed_in(username: str, ip: str) -> None:
     # The count over all addresses stays: a sign-in must not hand a guesser new free attempts.
+    _refund_attempts(username, ip)
     backend = get_rate_limit_backend()
-    backend.reset(_name_key("name", username, ip))
     # increment() sets the expiry only on a new key: without the reset the 30 days would run from
     # the first sign-in, not the last.
     known = _name_key("known", username, ip)
@@ -336,8 +342,6 @@ def login(
             detail="Ungültige Zugangsdaten",
         )
 
-    # On successful login: reset the counters of the address
-    _reset_rate_limit(ip)
     _name_signed_in(data.username, ip)
     audit.record(
         db,
@@ -495,6 +499,10 @@ def change_password(
     ip = resolve_client_ip(request)
     # Counted like a login attempt: a stolen session must not guess the current password.
     _check_rate_limit(ip)
+    # Only counted, for the refund below: the limit of the address is enough here.
+    get_rate_limit_backend().increment(
+        _name_key("name", current_user.username, ip), _WINDOW_SECONDS
+    )
     actor = Actor("user", str(current_user.id), current_user.username, ip)
     if not verify_password(data.current_password, current_user.hashed_password):
         audit.record(
@@ -510,7 +518,7 @@ def change_password(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Aktuelles Passwort falsch"
         )
-    _reset_rate_limit(ip)
+    _refund_attempts(current_user.username, ip)
     current_user.hashed_password = hash_password(data.new_password)
     # Like an admin's reset (users/router.py): every token issued so far stops authenticating.
     current_user.tokens_valid_after = utcnow_naive()

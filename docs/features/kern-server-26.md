@@ -13,8 +13,8 @@ Adressen bleibt das Konto immer erreichbar.
 
 **Verhalten**, nach dem IP-Limit und der Zertifikatsprüfung, vor der Benutzersuche (unbekannte Namen verhalten sich
 also gleich):
-- Name und Adresse zusammen: 5 Versuche je 60 s, darüber 429. Nur eine Anmeldung unter diesem Namen von dieser
-  Adresse setzt den Zähler zurück.
+- Name und Adresse zusammen: 5 Versuche je 60 s, darüber 429. Nur eine Anmeldung oder ein
+  Passwortwechsel dieses Namens von dieser Adresse setzt den Zähler zurück.
 - Name über alle Adressen, von denen er sich in den letzten 30 Tagen nicht angemeldet hat: 5 Versuche je 60 s frei,
   danach warten die Antworten 1,5 s je weiterem Versuch, höchstens 7,5 s; ab dem elften Versuch 429. Eine Anmeldung
   setzt diesen Zähler nicht zurück. Eine bekannte Adresse zählt und wartet hier nicht und wird nicht abgewiesen.
@@ -32,7 +32,7 @@ asynchronen: kein Thread und keine DB-Verbindung sind dabei gebunden.
 **Grenzen:** 7,5 s liegen unter den Zeitlimits der Clients (Web 15 s, Desktop 45 s). Ohne Persistenz in Redis gilt nach
 dessen Neustart jede Adresse bis zur nächsten Anmeldung als unbekannt. Rollback: Revert.
 
-**Hingenommen (Kevin 2026-12-30):** Während jemand einen Namen aus vielen Adressen rät, kann sich sein Besitzer von einer
+**Hingenommen (Kevin 2026-12-30):** Während jemand einen Namen aus zwei oder mehr Adressen rät, kann sich sein Besitzer von einer
 unbekannten Adresse nicht anmelden.
 
 **Doku-Impact:** `docs/developer/server.html`, `docs/developer/api-reference.html`, je DE+EN.

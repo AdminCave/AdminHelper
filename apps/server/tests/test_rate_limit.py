@@ -7,9 +7,12 @@ the FastAPI threadpool, so the backend is hit from many threads at once. The Red
 log lines name only scheme, host and port of REDIS_URL and only the type of an error."""
 
 import logging
+import os
 import sys
 import threading
 import types
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -232,3 +235,99 @@ def test_a_failing_redis_logs_only_the_error_type(caplog):
     assert all(r.exc_info is None for r in caplog.records)
     assert "s3cr3t-pw" not in caplog.text
     assert "Error 111" not in caplog.text
+
+
+def _redis_backend():
+    import redis
+
+    url = os.environ.get("AH_TEST_REDIS_URL", "redis://localhost:6380/0")
+    client = redis.Redis.from_url(url, socket_connect_timeout=1)
+    try:
+        client.ping()
+    except redis.RedisError:
+        pytest.skip(f"Redis not reachable at {url}")
+    return rl.RedisBackend(client)
+
+
+@pytest.fixture(params=["memory", "redis"])
+def backend(request):
+    return InMemoryBackend() if request.param == "memory" else _redis_backend()
+
+
+@pytest.fixture()
+def keys(backend):
+    keys = [f"test:refund:{uuid.uuid4()}:{part}" for part in ("ip", "own")]
+    yield keys
+    for key in keys:
+        backend.reset(key)
+
+
+def _count(backend, key, times, window=60):
+    for _ in range(times):
+        backend.increment(key, window)
+
+
+@pytest.mark.parametrize(("total", "own", "left"), [(5, 2, 3), (5, 5, 0), (2, 5, 0), (3, 0, 3)])
+def test_refund_takes_one_count_off_the_other(backend, keys, total, own, left):
+    ip, spent = keys
+    _count(backend, ip, total)
+    _count(backend, spent, own)
+    backend.refund(ip, spent)
+    assert (backend.get_count(ip), backend.get_count(spent)) == (left, 0)
+    # Once only: the spent count is gone.
+    backend.refund(ip, spent)
+    assert backend.get_count(ip) == left
+
+
+def test_a_refund_without_a_counter_gives_no_credit(backend, keys):
+    ip, spent = keys
+    _count(backend, spent, 3)
+    backend.refund(ip, spent)
+    assert backend.increment(ip, 60) == 1
+
+
+def test_a_refund_keeps_the_window_of_the_counter_in_memory(monkeypatch):
+    now = {"t": 1000.0}
+    monkeypatch.setattr(rl, "time", types.SimpleNamespace(monotonic=lambda: now["t"]))
+    backend = InMemoryBackend()
+    _count(backend, "ip", 3)
+    now["t"] += 30
+    _count(backend, "own", 1)
+    backend.refund("ip", "own")
+    now["t"] += 29
+    assert backend.get_count("ip") == 2
+    now["t"] += 1
+    assert backend.get_count("ip") == 0
+
+
+@pytest.mark.parametrize("backend", ["redis"], indirect=True)
+def test_a_refund_keeps_the_window_of_the_counter_in_redis(backend, keys):
+    ip, spent = keys
+    _count(backend, ip, 3, window=1000)
+    _count(backend, spent, 1)
+    before = backend._client.expiretime(ip)
+    backend.refund(ip, spent)
+    assert backend.get_count(ip) == 2
+    # The absolute time of expiry, so no waiting; -1 would be a key without one.
+    assert backend._client.expiretime(ip) == before > 0
+
+
+def test_refunds_at_once_take_the_count_off_once(backend, keys):
+    ip, spent = keys
+    _count(backend, ip, 20)
+    _count(backend, spent, 2)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: backend.refund(ip, spent), range(8)))
+    assert backend.get_count(ip) == 18
+
+
+def test_a_refund_without_redis_works_on_the_local_counters():
+    class _DownClient:
+        def __getattr__(self, name):
+            raise ConnectionError("Redis down")
+
+    backend = rl.RedisBackend(_DownClient())
+    _count(backend, "ip", 3)
+    _count(backend, "own", 1)
+    backend.refund("ip", "own")
+    assert backend.get_count("ip") == 2
