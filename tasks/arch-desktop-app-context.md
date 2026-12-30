@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # arch-desktop-app-context — Desktop: Workspace und Keyring als expliziter AppContext — Task-Ledger
-Status: bereit · Branch: feature/arch-desktop-app-context · Review: pro Task
+Status: erledigt · Branch: feature/arch-desktop-app-context · Review: pro Task
 Spec: docs/features/arch-desktop-app-context.md (Roadmap R-0710)
 Heavy: linux-full — Anmeldung, Enrollment, Tunnel und RDP der Desktop-Journeys laufen über den neuen Kontext
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
