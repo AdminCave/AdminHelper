@@ -15,8 +15,10 @@ Dedup-Key: bug:server:test_notification_incident_api.py:test_a_mute_lies_in_the_
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_incident_api.py
 Doku: keine (nur Test)
 
-### T2 — Ausnahme-Dialog: enge Geltungen zählen aus den Objekten des Servers (R-2655)  [ ]
+### T2 — Ausnahme-Dialog: enge Geltungen zählen aus den Objekten des Servers (R-2655)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, changelog.d/klein-nachlese-49.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/ExceptionDialog.test.ts) @77f1982c9 2026-12-30T11:57:01+01:00
+Review: approve (.ah-out/review/klein-nachlese-49/T2.verdict.json)
 Änderung: `nearObjects` nimmt die Objekte des Servers vor der Gesamtliste; was eine weite Geltung betrifft (auch „entfällt“ beim Ändern), zählt weiter aus der Gesamtliste. Test: Gesamtliste ohne Objekte des Servers, enge Geltungen behalten ihre Zahl.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/ExceptionDialog.test.ts
 Doku: changelog.d/klein-nachlese-49.md

@@ -383,6 +383,20 @@ describe('ExceptionDialog', () => {
     await waitFor(() => expect(preview()).toBe('betrifft 1 Objekt, gilt sofort'));
   });
 
+  it('keeps the numbers of the narrow scopes when the list of every server lacks this one', async () => {
+    // That list ends at the page limit; the objects of this server can lie past it.
+    const elsewhere = [ALL[ALL.length - 1]];
+    h.fetchObjects.mockImplementation((_s: unknown, serverId?: string) =>
+      Promise.resolve(serverId === undefined ? elsewhere : PAGE),
+    );
+    open(VAR, { rules: RULES });
+    await pick('Geltung', 'Alle Checks disk');
+    await waitFor(() => expect(takesIn('Alle Checks disk')).toContain('betrifft 1 Objekt'));
+    expect(takesIn('Dieses Objekt')).toContain('betrifft 1 Objekt');
+    expect(takesIn('Check Platten')).toContain('betrifft 2 Objekte');
+    expect(takesIn('Server db1')).toContain('betrifft 3 Objekte');
+  });
+
   it('says it cannot count the other servers when they do not load', async () => {
     h.fetchObjects.mockRejectedValue(new Error('HTTP 502'));
     open();
@@ -730,6 +744,23 @@ describe('ExceptionDialog', () => {
     // The tag took in /var, /home and nginx of db1; the check keeps the two mounts.
     expect(summary()['Nicht mehr betroffen']).toBe(
       '1 Objekt; für sie gilt die Ausnahme nicht mehr',
+    );
+  });
+
+  it('counts what a wide scope leaves out from the list of every server', async () => {
+    h.stores.monitoring?.set({
+      checks: CHECKS,
+      servers: [SERVERS[0], { ...SERVERS[1], tags: ['db'] }],
+    });
+    h.fetchObjects.mockImplementation((_s: unknown, serverId?: string) =>
+      Promise.resolve(serverId === undefined ? ALL : PAGE),
+    );
+    open(VAR, { existing: exception({ scopeKind: 'tag', scopeValue: 'db' }) });
+    await waitFor(() => expect(takesIn('Ein Tag des Servers')).toContain('betrifft 4 Objekte'));
+    await pick('Geltung', 'Check Platten');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Nicht mehr betroffen']).toBe(
+      '2 Objekte; für sie gilt die Ausnahme nicht mehr',
     );
   });
 
