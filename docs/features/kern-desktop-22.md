@@ -37,7 +37,7 @@ umgeschrieben: die Tests bleiben dieselben, ihre Zahl auch.
 | `X.rs` mit `mod tests { … }` | `X.rs` mit `mod tests;` und `X/tests.rs` |
 | 0600-Öffnen und atomares Ersetzen je Datei | `fsutil.rs`: `private_options`, `open_lock`, `fill_private`, `write_atomic` (Temp mit PID, fsync, rename) |
 | `password.rs` | `password.rs`, `password/index.rs` (`secrets.json`), `password/termsrv.rs`, `password/termsrv_windows.rs`, `credman.rs` (nur Windows) |
-| `connection/rdp.rs` | `connection/rdp.rs`, `connection/rdp/unix.rs`, `connection/rdp/windows.rs` |
+| `connection/rdp.rs` | `connection/rdp.rs`, `connection/rdp/unix.rs`, `connection/rdp/windows.rs`, `connection/rdp/file.rs` (Inhalt der `.rdp`-Datei) |
 | `frpc.rs` | `frpc.rs`, `frpc/config.rs`, `frpc/files.rs`, `frpc/process.rs`, `frpc/reconcile.rs` |
 | `launcher.rs` | `launcher.rs`, `launcher/edit.rs`, `launcher/delete.rs`, `launcher/spawn.rs` |
 | `enrollment.rs` | `enrollment.rs`, `enrollment/{csr,identity,client,reset,renew,export}.rs` |

@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-22 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-22 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-22 · Review: pro Task
 Spec: docs/features/kern-desktop-22.md (Roadmap R-0711, R-0712, R-0713, R-0727, R-0729)
 Heavy: linux-full — Desktop-Journeys (Schlüsselbund, Tunnel, RDP, Workspaces)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -78,10 +78,12 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T3
 
-### T8 — Entwicklerdoku nennt die neuen Dateien  [ ]
-Komponente: docs · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html
+### T8 — Entwicklerdoku nennt die neuen Dateien  [x]
+Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/features/kern-desktop-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @c5c80d808 2026-12-30T13:04:41+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Stellen, die verschobenen Code einer Datei zuordnen, nennen die neue; trifft keine zu, `[~]`.
-Verify: bash scripts/tests/doc_smoke_test.sh
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/ DE+EN
 Task-Review: am Ende
 Abhängt von: T3, T4, T6, T7
