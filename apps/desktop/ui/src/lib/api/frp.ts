@@ -19,8 +19,12 @@ export const frpApi = {
   listConfigs(session: AuthSession): Promise<FrpConfig[]> {
     return apiRequest<FrpConfig[]>(session, 'GET', '/api/frp/server-config');
   },
-  listTunnels(session: AuthSession): Promise<FrpTunnel[]> {
-    return apiRequest<FrpTunnel[]>(session, 'GET', '/api/frp/tunnels');
+  listTunnels(session: AuthSession, serverId: string): Promise<FrpTunnel[]> {
+    return apiRequest<FrpTunnel[]>(
+      session,
+      'GET',
+      `/api/frp/tunnels?server_id=${encodeURIComponent(serverId)}`,
+    );
   },
   createTunnel(session: AuthSession, data: FrpTunnelInput): Promise<FrpTunnel> {
     return apiRequest<FrpTunnel>(session, 'POST', '/api/frp/tunnels', data);

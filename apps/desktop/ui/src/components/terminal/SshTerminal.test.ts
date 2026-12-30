@@ -316,10 +316,14 @@ describe('SshTerminal', () => {
 
     // A pane in the background: the terminal keeps its size.
     width = 0;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     h.observers.forEach((f) => f());
+    await frame();
     expect(h.fit).toHaveBeenCalledTimes(1);
+    // A drag reports several sizes within a frame: the terminal fits once (R-2206).
     width = 800;
-    h.observers.forEach((f) => f());
+    for (let i = 0; i < 3; i++) h.observers.forEach((f) => f());
+    await frame();
     expect(h.fit).toHaveBeenCalledTimes(2);
   });
 

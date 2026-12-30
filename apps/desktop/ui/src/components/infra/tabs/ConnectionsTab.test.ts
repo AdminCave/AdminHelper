@@ -10,7 +10,7 @@ import type { Server } from '$lib/api/types';
 
 const h = vi.hoisted(() => ({ list: vi.fn() }));
 
-vi.mock('$lib/api/connections', () => ({ connectionsApi: { list: h.list } }));
+vi.mock('$lib/api/connections', () => ({ connectionsApi: { listOfServer: h.list } }));
 vi.mock('$lib/stores/session', async () => {
   const { readable } = await import('svelte/store');
   return { session: readable({ serverUrl: 'https://srv', username: 'u', isAdmin: true }) };
@@ -43,5 +43,16 @@ describe('ConnectionsTab load error (R-2071)', () => {
     await waitFor(() => expect(view.getByText('ssh-alpha')).not.toBeNull());
     expect(view.queryByTestId('tab-load-error')).toBeNull();
     expect(h.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks for its server alone, and drops what an older server sends of others (R-2206)', async () => {
+    h.list.mockResolvedValueOnce([
+      { id: 'c1', name: 'ssh-alpha', kind: 'ssh', host: 'alpha.example', serverId: 'srv-1' },
+      { id: 'c2', name: 'ssh-beta', kind: 'ssh', host: 'beta.example', serverId: 'srv-2' },
+    ]);
+    const view = render(ConnectionsTab, { props: { server } });
+    await waitFor(() => expect(view.getByText('ssh-alpha')).not.toBeNull());
+    expect(view.queryByText('ssh-beta')).toBeNull();
+    expect(h.list).toHaveBeenLastCalledWith(expect.anything(), 'srv-1');
   });
 });

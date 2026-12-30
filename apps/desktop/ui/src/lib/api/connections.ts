@@ -21,8 +21,13 @@ import type {
 import type { Connection } from '$lib/api/types';
 
 export const connectionsApi = {
-  list(session: AuthSession): Promise<Connection[]> {
-    return apiRequest<Connection[]>(session, 'GET', '/api/connections');
+  /** The connections of a server. A server from before the parameter answers with all of them. */
+  listOfServer(session: AuthSession, serverId: string): Promise<Connection[]> {
+    return apiRequest<Connection[]>(
+      session,
+      'GET',
+      `/api/connections?server_id=${encodeURIComponent(serverId)}`,
+    );
   },
   create(session: AuthSession, data: Partial<Connection>): Promise<Connection> {
     return apiRequest<Connection>(session, 'POST', '/api/connections', data);

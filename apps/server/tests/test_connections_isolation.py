@@ -179,3 +179,26 @@ def test_list_answers_despite_unreadable_extra_data(test_client, db_session, adm
     assert r.status_code == 200, r.text
     assert [c["id"] for c in r.json()] == ["c-bad"]
     assert any("c-bad" in rec.getMessage() for rec in caplog.records)
+
+
+def test_server_id_narrows_the_list_and_its_count(test_client, db_session, admin_user):
+    _seed_two_servers(db_session)
+    token = _login(test_client, "admin", "adminpass")
+    r = test_client.get(
+        "/api/connections?server_id=srv-b&limit=10", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200, r.text
+    assert [c["id"] for c in r.json()] == ["c-b"]
+    assert r.headers["X-Total-Count"] == "1"
+
+
+def test_server_id_opens_no_foreign_server(test_client, db_session, normal_user):
+    _seed_two_servers(db_session)
+    normal_user.servers.append(db_session.get(Server, "srv-a"))
+    db_session.commit()
+    token = _login(test_client, "viewer", "viewerpass")
+    r = test_client.get(
+        "/api/connections?server_id=srv-b", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == []

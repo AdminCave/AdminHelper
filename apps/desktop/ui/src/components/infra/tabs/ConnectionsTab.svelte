@@ -38,7 +38,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loading = true;
     loadError = null;
     try {
-      const all = await connectionsApi.list(s);
+      const all = await connectionsApi.listOfServer(s, server.id);
+      // An older server ignores the filter and sends the connections of all.
       items = (Array.isArray(all) ? all : [])
         .filter((c) => c.serverId === server.id)
         .sort((a, b) => a.name.localeCompare(b.name));

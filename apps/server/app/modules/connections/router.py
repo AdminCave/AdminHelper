@@ -238,12 +238,16 @@ def get_connections(
     response: Response,
     db: Session = Depends(get_db),
     auth=Depends(read_dep),
+    server_id: str | None = Query(None),
     limit: int | None = Query(None, ge=1, le=1000),
     offset: Annotated[Offset, Query()] = 0,
 ):
     # Pagination strictly AFTER the per-user/key scoping: LIMIT/OFFSET and
     # X-Total-Count must apply to the visible subset, not the full table.
     query = _scope_connections(db.query(Connection), auth).order_by(Connection.name, Connection.id)
+    # Only narrows what the caller may see (R-2206).
+    if server_id:
+        query = query.filter(Connection.server_id == server_id)
     connections = paginate(query, response, limit, offset).all()
     return [c.to_dict() for c in connections]
 
