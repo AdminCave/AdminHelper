@@ -1,5 +1,5 @@
 # klein-nachlese-51 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-51 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-51 · Review: am Ende
 Spec: docs/features/klein-nachlese-51.md (Roadmap R-2649)
 Heavy: none — nur Server-Tests
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_proxy_audit.py tests/test_frps_policy_live.py tests/test_openapi_string_bounds.py tests/test_scheduler_reconcile.py tests/test_update_null_matrix.py
 Doku: keine (nur Tests)
 
-### T2 — Funde der Abschlussprüfung (R-2649)  [ ]
+### T2 — Funde der Abschlussprüfung (R-2649)  [x]
 Komponente: server · Dateien: apps/server/tests/test_openapi_string_bounds.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_openapi_string_bounds.py) @672e164c7 2026-12-30T12:49:58+01:00
+Review: am Ende (Branch-Review)
 Änderung: Auch `date` ist nicht längenbegrenzt und zählt nicht mehr als begrenzt; Modul-Docstring nennt die zwei später dazugekommenen Einträge; die Einträge stehen sortiert.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_string_bounds.py
 Doku: keine (nur Tests)
