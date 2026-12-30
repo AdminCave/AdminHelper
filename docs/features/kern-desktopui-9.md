@@ -21,8 +21,9 @@ einem einzigen Objekt. Das Terminal passt sich bei jedem Zwischenschritt eines Z
 
 ## Lösung
 
-Der Filter gilt nach der Rechteprüfung, er verengt nur. Der Client filtert weiter nach, damit ein älterer Server, der
-den Parameter nicht kennt, keine fremden Einträge in den Tab bringt.
+Der Filter gilt nach der Rechteprüfung, er verengt nur. Der Verbindungs-Tab filtert zusätzlich im
+Client nach, damit ein älterer Server, der den Parameter nicht kennt, keine fremden Einträge in den Tab bringt. Der
+Tunnel-Tab filtert nicht nach; seine Route kannte `server_id` schon vorher.
 
 ## Datenmodell / API / Schnittstellen
 

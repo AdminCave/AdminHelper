@@ -1,5 +1,5 @@
 # Nachlese 49 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-49 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-49 · Review: pro Task
 Spec: docs/features/klein-nachlese-49.md (Roadmap R-2666, R-2655, R-2654, R-2667)
 Heavy: linux-full — Desktop-UI (Ausnahme-Dialog), Kommentar in docker-compose.yml; Journeys im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -31,8 +31,10 @@ Review: approve (.ah-out/review/klein-nachlese-49/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: keine (nur Kommentare)
 
-### T4 — Zwei Spec-Sätze berichtigen (R-2655, R-2667)  [ ]
+### T4 — Zwei Spec-Sätze berichtigen (R-2655, R-2667)  [x]
 Komponente: scripts · Dateien: docs/features/kern-desktopui-9.md, docs/features/kern-deps-14.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @5268abea6 2026-12-30T12:13:03+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Nachfiltern macht nur der Verbindungs-Tab (die Tunnel-Route kennt den Parameter schon länger); „nur Linux betroffen“ gilt für die Schwachstellen, nicht für das Lockfile.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Task-Review: am Ende
