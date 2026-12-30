@@ -44,8 +44,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1, T2
 
-### T4 — R-0712: launcher.rs teilen  [ ]
+### T4 — R-0712: launcher.rs teilen  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/launcher/edit.rs, apps/desktop/src-tauri/src/launcher/delete.rs, apps/desktop/src-tauri/src/launcher/spawn.rs, apps/desktop/src-tauri/src/launcher/tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @5dc462a27 2026-12-30T12:39:56+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T4.verdict.json)
 Änderung: Anlegen und Ändern, Löschen und Prozessstart werden eigene Module.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)

@@ -11,20 +11,23 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::delete::{delete_within, purge_outcome, shares_identity, EXIT_LOCAL_ONLY};
+use super::edit::{is_taken, new_id};
+use super::spawn::open_within;
 use super::{
-    delete, delete_within, drop_orphans, is_taken, list, new_id, open, open_launcher, open_within,
-    purge, purge_exit_code, purge_outcome, save, server_origin, shares_identity, Spawned, Spawner,
-    WorkspaceDraft, WorkspaceId, WorkspaceList, EXIT_LOCAL_ONLY,
+    delete, drop_orphans, list, open, open_launcher, purge, purge_exit_code, save, Spawned, Spawner,
 };
 use crate::context::AppContext;
 use crate::enrollment::{self, ResetOutcome};
 use crate::error::AppError;
 use crate::keyring_store::{self, MemoryKeyring, SecretStore};
-use crate::models::{Connection, ConnectionKind, Settings, SyncMode};
+use crate::models::{
+    Connection, ConnectionKind, Settings, SyncMode, WorkspaceDraft, WorkspaceList,
+};
 use crate::password::load_password_keyring;
 use crate::workspace::{
-    self, acquire, is_open, startup, InstanceLock, Meta, Registry, RegistryEntry, EXIT_FAILED,
-    EXIT_TAKEN, EXIT_UNKNOWN, PALETTE, REGISTRY_FILE,
+    self, acquire, is_open, server_origin, startup, InstanceLock, Meta, Registry, RegistryEntry,
+    WorkspaceId, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN, PALETTE, REGISTRY_FILE,
 };
 
 /// A directory of its own for one test case under the system temp dir, gone with the guard.
@@ -2881,7 +2884,7 @@ fn remove_dir_takes_a_link_and_leaves_what_it_points_to() {
     let link = scratch.0.join("workspace");
     std::os::unix::fs::symlink(&target, &link).unwrap();
 
-    super::remove_dir(&link).unwrap();
+    super::delete::remove_dir(&link).unwrap();
 
     assert!(fs::symlink_metadata(&link).is_err());
     assert!(target.join("keep").exists());
@@ -3386,7 +3389,7 @@ fn a_detached_program_starts_with_the_creation_flags_and_its_end_is_seen() {
 
 #[test]
 fn after_an_update_the_program_at_the_old_path_starts() {
-    use super::program_after_update;
+    use super::spawn::program_after_update;
 
     let replaced = PathBuf::from("/usr/bin/adminhelper-desktop (deleted)");
     let installed = Path::new("/usr/bin/adminhelper-desktop");
