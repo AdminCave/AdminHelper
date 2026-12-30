@@ -45,5 +45,6 @@ RUN apk upgrade --no-cache \
     && adduser -S -D -H -h /nonexistent -s /sbin/nologin -u 10004 -G frps-policy frps-policy
 COPY --from=plugin --chown=root:root --chmod=0711 /out/frps-policy /usr/local/bin/frps-policy
 COPY apps/frps/frps-supervisor.sh /usr/local/bin/frps-supervisor.sh
+COPY apps/frps/frps-supervisor/ /usr/local/bin/frps-supervisor/
 
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/frps-supervisor.sh"]

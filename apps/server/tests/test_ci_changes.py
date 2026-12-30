@@ -251,7 +251,11 @@ _ALWAYS_ON = {
     "openapi-compat": ("apps/server/**", "apps/monitoring/**", "apps/pycommon/**"),
     # Reads every changed path and tests none of them.
     "public-repo-guard": (),
-    "ops-scripts": ("apps/*/docker-entrypoint.sh", "apps/frps/frps-supervisor.sh"),
+    "ops-scripts": (
+        "apps/*/docker-entrypoint.sh",
+        "apps/frps/frps-supervisor.sh",
+        "apps/frps/frps-supervisor/*.sh",
+    ),
     "gateway-config": ("apps/gateway/**",),
     "integration-stack": _IMAGES,
 }
@@ -361,6 +365,7 @@ def test_what_the_frps_image_takes_from_the_tree_is_in_the_server_scope():
     patterns = tuple(rule[1:] if rule.startswith("!") else f"!{rule}" for rule in rules[1:])
     context = [path for path in _tree() if ci_changes.matches(patterns, path)]
     assert "apps/frps/frps-supervisor.sh" in context
+    assert "apps/frps/frps-supervisor/copy.sh" in context
     assert "apps/agent/internal/frpspolicy/policy.go" in context
     assert not [path for path in context if path.endswith("_test.go")]
     outside = [path for path in context if not ci_changes.matches(_SCOPES["server"], path)]
@@ -599,7 +604,7 @@ def test_the_scan_finds_the_paths_the_suites_read_outside_their_component():
             "apps/server/tests/test_config_generator.py",
             "apps/agent/internal/frpc/testdata/server_frpc.toml",
         ),
-        ("apps/server/tests/test_frps_supervisor.py", "apps/frps"),
+        ("apps/server/tests/frps_box.py", "apps/frps"),
     ]:
         assert pair in pairs, pair
 

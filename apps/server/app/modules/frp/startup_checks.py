@@ -30,7 +30,7 @@ _FRPS_FIELD_LABELS = {
     "auth_token": "Auth Token",
     "dashboard_port": "Dashboard Port",
 }
-# The rules of check_config (apps/frps/frps-supervisor.sh) _report_rejected_fields names.
+# The rules of check_config (apps/frps/frps-supervisor/copy.sh) _report_rejected_fields names.
 _FRPS_RULE_CHARACTERS = "ohne Anführungszeichen, Backslash, geschweifte Klammern und Steuerzeichen"
 _FRPS_RULE_TOKEN = "mindestens 16 Zeichen"
 _FRPS_RULE_DASHBOARD_PORT = (

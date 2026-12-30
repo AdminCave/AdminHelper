@@ -6,6 +6,7 @@
 # Go sources of the plugin frps-policy, nothing else (no tests, no test data).
 *
 !apps/frps/frps-supervisor.sh
+!apps/frps/frps-supervisor/*.sh
 !apps/agent/go.mod
 !apps/agent/go.sum
 !apps/agent/cmd/frps-policy/*.go

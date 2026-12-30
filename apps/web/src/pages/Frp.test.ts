@@ -16,7 +16,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, fireEvent } from '@testing-library/svelte';
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { get } from 'svelte/store';
@@ -69,7 +69,14 @@ const READER = readFileSync(
   join(ROOT, 'apps', 'server', 'app', 'modules', 'frp', 'supervisor_status.py'),
   'utf-8',
 );
-const SUPERVISOR = readFileSync(join(ROOT, 'apps', 'frps', 'frps-supervisor.sh'), 'utf-8');
+// The supervisor with the parts it sources.
+const FRPS_DIR = join(ROOT, 'apps', 'frps');
+const SUPERVISOR = [
+  'frps-supervisor.sh',
+  ...readdirSync(join(FRPS_DIR, 'frps-supervisor')).map((part) => join('frps-supervisor', part)),
+]
+  .map((file) => readFileSync(join(FRPS_DIR, file), 'utf-8'))
+  .join('\n');
 
 /** The members of `<name> = frozenset(...)` in the reader. */
 function readerSet(name: string): string[] {

@@ -45,8 +45,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from .frps_box import _bases
 from .test_frps_policy_live import FRPC_IMAGE
-from .test_frps_supervisor import _bases
 from .test_images_exec_only import _base
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -861,6 +861,8 @@ def test_ci_shellchecks_the_frps_supervisor_as_posix_sh():
     supervisor = [call for call in calls if _SUPERVISOR in call]
     assert len(supervisor) == 1, run
     call = supervisor[0]
+    # The parts it sources, by the glob the shell expands.
+    assert "apps/frps/frps-supervisor/*.sh" in call, call
     assert "-s" in call and call[call.index("-s") + 1] == "sh", call
 
 

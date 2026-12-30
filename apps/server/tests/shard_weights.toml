@@ -81,8 +81,13 @@
 "tests/test_frp_tunnels.py" = { seconds = 12.762, tests = 26 }
 "tests/test_frps_policy_image.py" = { seconds = 1.578, tests = 5 }
 "tests/test_frps_policy_live.py" = { seconds = 15.199, tests = 10 }
-"tests/test_frps_supervisor.py" = { seconds = 282.114, tests = 162 }
+"tests/test_frps_supervisor.py" = { seconds = 25.602, tests = 67 }
+"tests/test_frps_supervisor_copy.py" = { seconds = 14.448, tests = 9 }
+"tests/test_frps_supervisor_dashboard.py" = { seconds = 44.124, tests = 14 }
+"tests/test_frps_supervisor_image.py" = { seconds = 81.593, tests = 16 }
+"tests/test_frps_supervisor_loop.py" = { seconds = 104.851, tests = 40 }
 "tests/test_frps_supervisor_policy.py" = { seconds = 35.543, tests = 47 }
+"tests/test_frps_supervisor_users.py" = { seconds = 11.496, tests = 29 }
 "tests/test_gateway_container.py" = { seconds = 55.532, tests = 14 }
 "tests/test_hook_examples.py" = { seconds = 0.010, tests = 3 }
 "tests/test_hook_isolation.py" = { seconds = 37.203, tests = 33 }
