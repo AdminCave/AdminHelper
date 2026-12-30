@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """The login limits per user name (R-0902), next to the one per IP (test_login_brute_force.py): name
-and address together answer 429, the name over all unknown addresses only delays. The wait is
-replaced by a recorder, so no test sleeps."""
+and address together answer 429, the name over all unknown addresses first delays, then answers 429.
+The wait is replaced by a recorder, so no test sleeps."""
 
 import time
 from types import SimpleNamespace
@@ -49,16 +49,30 @@ def _guess(login, count, username="admin", first=1):
 
 
 @pytest.mark.parametrize("username", ["admin", "nobody"])
-def test_a_name_guessed_from_many_addresses_waits_longer_each_time(login, admin_user, username):
-    # An unknown name waits like a known one, or the wait would tell which names exist.
+def test_a_name_guessed_from_many_addresses_waits_longer_and_is_then_refused(
+    login, admin_user, username
+):
+    # An unknown name answers like a known one, or the answer would tell which names exist.
     results = _guess(login, 12, username)
-    assert [status for status, _ in results] == [401] * 12
-    assert [wait for _, wait in results] == [*NO_WAIT, 1.5, 3, 4.5, 6, 7.5, 7.5, 7.5]
+    assert [status for status, _ in results] == [401] * 10 + [429] * 2
+    assert [wait for _, wait in results] == [*NO_WAIT, 1.5, 3, 4.5, 6, 7.5, 0, 0]
 
 
-def test_the_account_is_never_locked(login, admin_user):
-    _guess(login, 20)
+def test_the_tenth_attempt_still_signs_in_and_the_next_one_does_not(login, admin_user):
+    _guess(login, 9)
     assert login("198.51.100.1", password="adminpass") == (200, 7.5)
+    assert login("198.51.100.2", password="adminpass") == (429, 0)
+
+
+def test_the_refusal_ends_with_the_window(login, admin_user, monkeypatch):
+    start = time.monotonic()
+    now = {"t": start}
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(monotonic=lambda: now["t"]))
+    _guess(login, 11)
+    now["t"] = start + 59
+    assert login("198.51.100.1", password="adminpass") == (429, 0)
+    now["t"] = start + 61
+    assert login("198.51.100.1", password="adminpass") == (200, 0)
 
 
 def test_another_name_does_not_wait(login, admin_user, normal_user):
@@ -66,7 +80,7 @@ def test_another_name_does_not_wait(login, admin_user, normal_user):
     assert login("198.51.100.1", "viewer", "viewerpass") == (200, 0)
 
 
-def test_a_known_address_does_not_wait(login, admin_user):
+def test_a_known_address_neither_waits_nor_is_refused(login, admin_user):
     assert login("198.51.100.1", password="adminpass") == (200, 0)
     _guess(login, 12)
     assert login("198.51.100.1", password="adminpass") == (200, 0)
@@ -86,19 +100,19 @@ def test_an_address_stays_known_for_30_days_from_the_last_sign_in(login, admin_u
     assert login("198.51.100.1") == (401, 0)
     now["t"] = start + 60 * day
     _guess(login, 12)
-    assert login("198.51.100.1") == (401, 7.5)
+    assert login("198.51.100.1") == (429, 0)
 
 
 def test_an_address_is_known_only_for_the_name_that_signed_in(login, admin_user, normal_user):
     assert login("198.51.100.1", "viewer", "viewerpass") == (200, 0)
     _guess(login, 12)
-    assert login("198.51.100.1") == (401, 7.5)
+    assert login("198.51.100.1") == (429, 0)
 
 
 def test_a_sign_in_does_not_reset_the_count_of_the_name(login, admin_user):
-    _guess(login, 9)
-    assert login("198.51.100.1", password="adminpass") == (200, 7.5)
-    assert login("198.51.100.2") == (401, 7.5)
+    _guess(login, 7)
+    assert login("198.51.100.1", password="adminpass") == (200, 4.5)
+    assert login("198.51.100.2") == (401, 6)
 
 
 def test_a_sign_in_under_another_name_does_not_reset_name_and_address(

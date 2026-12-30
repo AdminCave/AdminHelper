@@ -89,7 +89,7 @@
 
           <div class="callout callout-tip" data-reveal>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-7 7c0 3 2 5 3 7h8c1-2 3-4 3-7a7 7 0 0 0-7-7z"/></svg>
-            <div><div class="callout-title">Rate limit &amp; IP filter</div><p>Login limit (5 per 60 s/IP, plus per user name: 5 per 60 s with the same IP, answers delayed by up to 7.5 s from unknown addresses) and webhook limit (20 per 60 s/IP) are Redis-backed with in-memory fallback. IP filter via <code>ALLOWED_IPS</code> (CIDR list); proxy trust via <code>TRUSTED_PROXIES</code> (safe) instead of <code>TRUST_PROXY_HEADERS</code> (legacy).</p></div>
+            <div><div class="callout-title">Rate limit &amp; IP filter</div><p>Login limit (5 per 60 s/IP, plus per user name: 5 per 60 s with the same IP, from unknown addresses answers delayed by up to 7.5 s from the 6th attempt and <code>429</code> from the 11th) and webhook limit (20 per 60 s/IP) are Redis-backed with in-memory fallback. IP filter via <code>ALLOWED_IPS</code> (CIDR list); proxy trust via <code>TRUSTED_PROXIES</code> (safe) instead of <code>TRUST_PROXY_HEADERS</code> (legacy).</p></div>
           </div>
 
           <h2>Server Provisioning</h2>

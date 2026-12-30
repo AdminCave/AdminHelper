@@ -49,7 +49,7 @@
           <div class="card-grid">
             <div class="card" data-reveal>
               <h3>„Zugriff verweigert" trotz korrektem Passwort</h3>
-              <p>Antwort <code>429</code>: zu viele Fehlversuche → <span class="badge badge-warning">Rate-Limit</span> (5 je 60 Sekunden). 60 Sekunden warten; die Zähler in Redis zeigt:</p>
+              <p>Antwort <code>429</code>: zu viele Fehlversuche → <span class="badge badge-warning">Rate-Limit</span> (5 je 60 Sekunden und IP; 10 je Benutzername aus Adressen, von denen er sich in den letzten 30 Tagen nicht angemeldet hat). 60 Sekunden warten; die Zähler in Redis zeigt:</p>
               <pre><code>docker compose exec redis redis-cli keys "auth:*"</code></pre>
             </div>
             <div class="card" data-reveal>

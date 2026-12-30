@@ -25,8 +25,10 @@ Review: approve (.ah-out/review/kern-server-26/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_login_name_limit.py tests/test_login_brute_force.py tests/test_rate_limit.py tests/test_users.py tests/test_cert_user_binding.py tests/test_password_change.py tests/test_auth.py tests/test_auth_query_count.py tests/test_validation_response.py tests/test_openapi_snapshot.py
 Doku: docs/developer/server.html, docs/developer/api-reference.html, docs/admin/benutzer.html (EN users.html), docs/admin/troubleshooting.html, je DE+EN; changelog.d/kern-server-26.md
 
-### T2 — R-0902: 429 je Name über der Obergrenze  [ ]
+### T2 — R-0902: 429 je Name über der Obergrenze  [x]
 Komponente: server · Dateien: apps/server/app/modules/users/auth_router.py, apps/server/tests/test_login_name_limit.py, docs/developer/server.html, docs/en/developer/server.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/features/kern-server-26.md, changelog.d/kern-server-26.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_login_name_limit.py tests/test_login_brute_force.py) @3082cfcbe 2026-12-30T09:46:33+01:00
+Review: approve (.ah-out/review/kern-server-26/T2.verdict.json)
 Änderung: Ab dem elften Versuch je 60 s aus unbekannten Adressen 429 statt 7,5 s Wartezeit; bekannte Adressen unverändert.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_login_name_limit.py tests/test_login_brute_force.py
 Doku: docs/developer/server.html, docs/developer/api-reference.html, docs/admin/benutzer.html, docs/admin/troubleshooting.html, je DE+EN; changelog.d/kern-server-26.md

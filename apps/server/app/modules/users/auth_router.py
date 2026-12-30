@@ -105,11 +105,12 @@ def _reset_rate_limit(ip: str) -> None:
 
 
 # Per user name (R-0902). Name and address together get the limit of the IP, but only a sign-in
-# under that name resets it. The name over all addresses it did not sign in from lately only
-# delays: a refusal there would let anyone lock the account.
+# under that name resets it. The name over all addresses it did not sign in from lately first
+# delays, then refuses. Such a refusal is one anyone can cause, so an address the name signed in
+# from never meets it: the account stays usable from there.
 _NAME_FREE_ATTEMPTS = 5
-_NAME_DELAY_STEP = 1.5
-_NAME_DELAY_MAX = 7.5  # below the web client's timeout of 15 s
+_NAME_MAX_ATTEMPTS = 10
+_NAME_DELAY_STEP = 1.5  # up to 7.5 s, below the web client's timeout of 15 s
 _KNOWN_ADDRESS_SECONDS = 30 * 24 * 60 * 60
 
 
@@ -128,7 +129,9 @@ def _count_name(username: str, ip: str) -> float:
     if backend.get_count(_name_key("known", username, ip)):
         return 0
     count = backend.increment(_name_key("name", username), _WINDOW_SECONDS)
-    return min(max(count - _NAME_FREE_ATTEMPTS, 0) * _NAME_DELAY_STEP, _NAME_DELAY_MAX)
+    if count > _NAME_MAX_ATTEMPTS:
+        raise _too_many_attempts()
+    return max(count - _NAME_FREE_ATTEMPTS, 0) * _NAME_DELAY_STEP
 
 
 def _name_signed_in(username: str, ip: str) -> None:
