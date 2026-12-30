@@ -120,7 +120,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let ownObjects = $state<MonitorObject[] | null>(null);
   let allFailed = $state(false);
   let ownFailed = $state(false);
-  const nearObjects = $derived(allObjects ?? ownObjects ?? (anchorOnPage ? pageObjects : null));
+  // The server's own list comes first: the one of every server ends at the page limit and may
+  // lack objects of this server.
+  const nearObjects = $derived(ownObjects ?? allObjects ?? (anchorOnPage ? pageObjects : null));
 
   let gone = false;
   onDestroy(() => (gone = true));
@@ -491,10 +493,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // What a change leaves out; only counted when every object either scope takes in is here.
   const lost = $derived.by(() => {
     if (!existing) return 0;
-    if ((WIDE.includes(existing.scopeKind) || WIDE.includes(form.scope)) && allObjects === null)
-      return 0;
-    const after = coveredKeys(draft, pool, ctx);
-    return [...coveredKeys(existing, pool, ctx)].filter((k) => !after.has(k)).length;
+    const wide = WIDE.includes(existing.scopeKind) || WIDE.includes(form.scope);
+    if (wide && allObjects === null) return 0;
+    const objects = wide ? (allObjects ?? []) : pool;
+    const after = coveredKeys(draft, objects, ctx);
+    return [...coveredKeys(existing, objects, ctx)].filter((k) => !after.has(k)).length;
   });
 
   function when(iso: string): string {

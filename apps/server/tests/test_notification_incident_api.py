@@ -484,16 +484,16 @@ class TestPersonal:
         res = test_client.delete(url, headers=h)
         assert (res.status_code, res.json()["muted"]) == (200, False)
 
+    # Offsets, not instants: an instant made at collection time ages while the suite runs.
     @pytest.mark.parametrize(
-        "until",
-        [
-            (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
-            (datetime.now(UTC) + timedelta(days=7, hours=1)).isoformat(),
-            "2026-11-05T12:00:00",
-        ],
+        "offset",
+        [timedelta(minutes=-1), timedelta(days=7, hours=1), None],
         ids=["past", "beyond-7-days", "naive"],
     )
-    def test_a_mute_lies_in_the_next_seven_days(self, test_client, db_session, servers, until):
+    def test_a_mute_lies_in_the_next_seven_days(self, test_client, db_session, servers, offset):
+        until = (
+            "2026-11-05T12:00:00" if offset is None else (datetime.now(UTC) + offset).isoformat()
+        )
         admin = _admin(db_session)
         ingest(db_session, _check("critical"), now=_at(0))
         (incident,) = _incidents(db_session)

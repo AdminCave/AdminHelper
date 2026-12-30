@@ -44,7 +44,7 @@
 
           <h2>Login fails</h2>
           <ol>
-            <li>Rate-limited? Check <code>docker compose logs server | grep ratelimit</code> – 5 bad attempts / 15 min blocks the IP.</li>
+            <li>Answer <code>429</code>? Rate-limited: more than 5 failed attempts within 60 seconds per IP, or more than 10 on one user name from addresses it did not sign in from in the last 30 days. Wait 60 seconds; <code>docker compose exec redis redis-cli keys "auth:*"</code> lists the counters in Redis.</li>
             <li>Password forgotten? Changing <code>ADMIN_PASSWORD</code> and restarting does NOT help — startup only creates an admin when none exists (idempotent). Reset it directly, no login needed: <code>docker compose exec server python -m app.cli reset-admin --username admin --password NEW-PASSWORD</code> (or <code>--password-stdin</code> to keep it out of the process argv). The password must be 8&ndash;128 characters, as at login; the command refuses a longer one with exit 1. The reset also signs out all of the user's existing sessions; log in again with the new password.</li>
             <li>Refresh cookie rejected? Check the clock skew between the browser and server (TOTP also relies on this).</li>
             <li>Server briefly unreachable (no connection, or <code>502</code>, <code>503</code>, <code>504</code> from the gateway, for example during an update)? The session stays in the desktop client and the web panel: the request fails with a connection error, and the next one tries the renewal again. Any other answer to the renewal ends the session.</li>
