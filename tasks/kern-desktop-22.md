@@ -19,8 +19,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 ## Tasks
 
-### T1 — R-0727: Inline-Tests in eigene Dateien  [ ]
+### T1 — R-0727: Inline-Tests in eigene Dateien  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/launcher/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/tests.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/workspace/tests.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/migration/tests.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/storage/export_csv_tests.rs, apps/desktop/src-tauri/src/storage/migration_tests.rs, apps/desktop/src-tauri/src/storage/settings_tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @ddce8f4f9 2026-12-30T12:15:25+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T1.verdict.json)
 Änderung: `mod tests { … }` wird `mod tests;` mit eigener Datei (SPDX-Header), nur Einrückung und Pfade in `include_str!` ändern sich. 19 Dateien, weil es derselbe mechanische Schritt ist; die Testliste (`cargo test -- --list`) bleibt gleich.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
