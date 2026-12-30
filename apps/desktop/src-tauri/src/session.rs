@@ -14,6 +14,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::Connection;
 use crate::tunnel::TunnelMapping;
@@ -275,6 +276,7 @@ pub fn no_session() -> AppError {
 /// The answer comes with the user it was sent for; a caller that takes it over checks
 /// [`SessionState::ensure_signed_in`] first.
 pub async fn authed_send<B>(
+    ctx: &AppContext,
     state: &SessionState,
     build: B,
 ) -> Result<(reqwest::Response, SignedIn), AppError>
@@ -285,7 +287,7 @@ where
         state,
         build,
         |server_url, refresh, allow_self_signed| async move {
-            crate::auth::try_refresh(&server_url, &refresh, allow_self_signed).await
+            crate::auth::try_refresh(ctx, &server_url, &refresh, allow_self_signed).await
         },
         RENEWAL_DEADLINE,
     )
@@ -1265,8 +1267,9 @@ mod tests {
     /// Serve HTTPS with a self-signed certificate, the way a server of the standard install
     /// looks to a client that trusts only public roots: the refresh grants a new pair, a
     /// request with the renewed token gets 200, any other 401. The request line of every
-    /// request that gets through the handshake lands in the log.
-    async fn serve_self_signed() -> (String, Arc<StdMutex<Vec<String>>>) {
+    /// request that gets through the handshake lands in the log. The context has the certificate
+    /// pinned.
+    async fn serve_self_signed() -> (AppContext, String, Arc<StdMutex<Vec<String>>>) {
         use rcgen::{CertificateParams, KeyPair, PKCS_ECDSA_P256_SHA256};
         use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 
@@ -1288,12 +1291,13 @@ mod tests {
             "https://127.0.0.1:{}",
             listener.local_addr().unwrap().port()
         );
-        // A pin an earlier test left for this port would decide instead of this server.
-        crate::tofu::forget_pin(&url).unwrap();
-        // The handshake runs on a tokio worker without a test keyring, where storing a
-        // first-use pin fails and the connection is refused; so this server's certificate
-        // is pinned up front. The tests check the session's choice of client, not pinning.
-        crate::tofu::seed_cached_pin(&url, &crate::tofu::fingerprint(cert.der()));
+        // Pinned up front: the tests check the session's choice of client, not pinning.
+        let ctx = AppContext::with_secrets(
+            std::path::Path::new(""),
+            Some(crate::workspace::Workspace::for_test("w-0a1b2c3d")),
+            crate::keyring_store::MemoryKeyring::default(),
+        );
+        crate::tofu::confirm_pin(&ctx, &url, &crate::tofu::fingerprint(cert.der())).unwrap();
         let log = Arc::new(StdMutex::new(Vec::new()));
         let seen = Arc::clone(&log);
         tokio::spawn(async move {
@@ -1321,22 +1325,22 @@ mod tests {
                 let _ = tls.shutdown().await;
             }
         });
-        (url, log)
+        (ctx, url, log)
     }
 
     /// A GET that accepts the test server's self-signed certificate, whatever the session
     /// chose. No first contact: `serve_self_signed` pins that certificate up front.
     fn get_allowing_self_signed(
+        ctx: &AppContext,
         server_url: &str,
-        _session_choice: bool,
     ) -> Result<reqwest::RequestBuilder, AppError> {
-        let client = crate::http_client::build_client(server_url, true)?;
+        let client = crate::http_client::build_client(ctx, server_url, true)?;
         Ok(client.get(format!("{server_url}/api/servers")))
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn without_self_signed_in_the_session_the_renewal_does_not_trust_on_first_use() {
-        let (server, log) = serve_self_signed().await;
+        let (ctx, server, log) = serve_self_signed().await;
         let state = SessionState::default();
         state
             .set(
@@ -1350,7 +1354,7 @@ mod tests {
 
         let result = tokio::time::timeout(
             Duration::from_secs(10),
-            authed_send(&state, get_allowing_self_signed),
+            authed_send(&ctx, &state, |url, _| get_allowing_self_signed(&ctx, url)),
         )
         .await
         .expect("the renewal should have failed at the handshake");
@@ -1369,7 +1373,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn with_self_signed_in_the_session_the_renewal_trusts_the_pinned_certificate() {
-        let (server, log) = serve_self_signed().await;
+        let (ctx, server, log) = serve_self_signed().await;
         let state = SessionState::default();
         state
             .set(
@@ -1383,7 +1387,7 @@ mod tests {
 
         let (response, _) = tokio::time::timeout(
             Duration::from_secs(10),
-            authed_send(&state, get_allowing_self_signed),
+            authed_send(&ctx, &state, |url, _| get_allowing_self_signed(&ctx, url)),
         )
         .await
         .expect("the renewal should have answered in time")

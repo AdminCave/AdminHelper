@@ -11,6 +11,7 @@ mod auth;
 mod capabilities;
 mod commands;
 mod connection;
+mod context;
 mod diagnostics;
 mod doc_link;
 mod enrollment;
@@ -60,10 +61,13 @@ use commands::{
     terminal_open_ssh_journal, terminal_resize, terminal_set_broadcast, terminal_write,
     tunnel_status, workspace_context, write_export_csv,
 };
+use context::AppContext;
+use keyring_store::OsKeyring;
+use std::sync::Arc;
 use tauri::plugin::TauriPlugin;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_log::{Target, TargetKind};
-use workspace::{Mode, Plan};
+use workspace::{Meta, Mode, Plan, WorkspaceId};
 
 /// The window of a workspace: as large as the one window before workspaces.
 const WORKSPACE_WINDOW: (f64, f64) = (1440.0, 900.0);
@@ -122,6 +126,31 @@ pub(crate) fn app_origin(url: &tauri::Url, dev: bool) -> bool {
 /// The navigation guard of every window.
 pub(crate) fn stay_on_app(url: &tauri::Url) -> bool {
     app_origin(url, cfg!(dev))
+}
+
+/// Deletes the workspace `id`, which `ctx` holds with its lock to the end of the process. The
+/// exit code tells the launcher how the device identity went.
+fn purge_and_exit(ctx: &AppContext, id: &WorkspaceId, meta: Option<&Meta>) -> ! {
+    let code = match launcher::purge(ctx, meta, |url| {
+        tauri::async_runtime::block_on(enrollment::reset_identity(ctx, url))
+    }) {
+        Ok(outcome) => {
+            log::info!("the workspace {id} is deleted ({outcome:?})");
+            launcher::purge_exit_code(outcome)
+        }
+        Err(e) => {
+            // The purge names a file that does not load and where it breaks; serde would quote
+            // the value it rejects, and no value from a file goes to the log.
+            let reason = match &e {
+                error::AppError::Json(_) => workspace::failure(&e),
+                _ => e.to_string(),
+            };
+            log::error!("the workspace {id} was not deleted: {reason}");
+            workspace::EXIT_FAILED
+        }
+    };
+    log::logger().flush();
+    std::process::exit(code);
 }
 
 fn main() {
@@ -194,14 +223,18 @@ fn main() {
         })
         .setup(move |app| {
             let base = storage::app_data_dir(app.handle()).map_err(|e| e.to_string())?;
+            let local_base = app.path().app_local_data_dir()?;
             // The migration, the workspace's lock, then the workspace: nothing before this
-            // touches a workspace (`workspace::current` fails until `set_current`).
+            // touches a workspace, whose context is made below.
             let plan = workspace::startup(mode, &base, workspace::acquire);
             if !launcher {
                 // A workspace process that did not get its workspace writes stderr alone: the
                 // log of that workspace may be another process's.
                 app.handle().plugin(log_plugin(plan.log_name()))?;
             }
+            // What this process serves, for the commands and everything `setup` starts.
+            let context =
+                |held| AppContext::new(held, base.clone(), local_base.clone(), Arc::new(OsKeyring));
             let (title, (width, height)) = match plan {
                 Plan::Exit { code, line } => {
                     log::error!("{line}");
@@ -210,32 +243,9 @@ fn main() {
                 }
                 Plan::Purge(held, meta) => {
                     // The workspace of this process, as for its window: its keyring prefix is
-                    // the one the purge deletes behind. Its exit code tells the launcher how
-                    // the device identity went.
+                    // the one the purge deletes behind.
                     let id = held.workspace.id.clone();
-                    workspace::set_current(held).map_err(|e| e.to_string())?;
-                    let local_base = app.path().app_local_data_dir()?;
-                    let code = match launcher::purge(&base, &local_base, meta.as_ref(), |url| {
-                        tauri::async_runtime::block_on(enrollment::reset_identity(url))
-                    }) {
-                        Ok(outcome) => {
-                            log::info!("the workspace {id} is deleted ({outcome:?})");
-                            launcher::purge_exit_code(outcome)
-                        }
-                        Err(e) => {
-                            // The purge names a file that does not load and where it breaks;
-                            // serde would quote the value it rejects, and no value from a file
-                            // goes to the log.
-                            let reason = match &e {
-                                error::AppError::Json(_) => workspace::failure(&e),
-                                _ => e.to_string(),
-                            };
-                            log::error!("the workspace {id} was not deleted: {reason}");
-                            workspace::EXIT_FAILED
-                        }
-                    };
-                    log::logger().flush();
-                    std::process::exit(code);
+                    purge_and_exit(&context(Some(held)), &id, meta.as_ref())
                 }
                 Plan::Launcher => {
                     // After the migration, which hands the entries from before workspaces on.
@@ -245,17 +255,19 @@ fn main() {
                             workspace::failure(&e)
                         );
                     }
+                    app.manage(context(None));
                     (workspace::LAUNCHER_TITLE.to_string(), LAUNCHER_WINDOW)
                 }
                 Plan::Workspace(held) => {
                     let title = held.workspace.window_title();
-                    workspace::set_current(held).map_err(|e| e.to_string())?;
+                    app.manage(context(Some(held)));
                     // Off the setup: stopping a frpc left behind waits for its admin port.
                     let handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {
+                        let ctx = handle.state::<AppContext>();
                         let state = handle.state::<frpc::FrpcState>();
                         let lock = handle.state::<frpc::RefreshLock>();
-                        if let Err(e) = frpc::clean_at_start(&handle, &state, &lock).await {
+                        if let Err(e) = frpc::clean_at_start(&ctx, &state, &lock).await {
                             log::warn!("[frpc] the cleanup at start failed: {e}");
                         }
                     });
@@ -272,7 +284,8 @@ fn main() {
             };
             // The session lives in the process now; drop what earlier versions left in the
             // keyring. Off the main thread: a keyring that hangs must not hold the window.
-            tauri::async_runtime::spawn_blocking(auth::forget_keyring_session);
+            let ctx = app.state::<AppContext>().inner().clone();
+            tauri::async_runtime::spawn_blocking(move || auth::forget_keyring_session(&ctx));
             // A renewal that fails ends the session; the webview hears of it through this event.
             let handle = app.handle().clone();
             app.state::<session::SessionState>().on_expiry(move || {

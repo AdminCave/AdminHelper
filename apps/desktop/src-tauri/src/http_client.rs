@@ -8,23 +8,24 @@
 //! `auth` just to build a client. Hosting the factory on its own leaves `auth`
 //! with only session concerns and lets every caller depend on this leaf instead.
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 use zeroize::Zeroizing;
 
-/// Process-wide client cache. Rebuilding the client per request means an empty connection pool —
-/// every request pays a fresh TCP+TLS handshake and keep-alive is useless. The device identity it
-/// needs comes from what `enrollment` read once (R-0644), not from the keyring. The cached client (a cheap Arc clone) keeps a warm pool. The key covers the
-/// trust-anchor inputs; an identity/pin change invalidates it explicitly via
-/// [`invalidate_client_cache`], because `is_enrolled()` alone can't see a client-cert swap (5.1).
-static CLIENT_CACHE: LazyLock<ClientCache> = LazyLock::new(ClientCache::default);
-
+/// The client cache of a context. Rebuilding the client per request means an empty connection
+/// pool — every request pays a fresh TCP+TLS handshake and keep-alive is useless. The device
+/// identity it needs comes from what `enrollment` read once (R-0644), not from the keyring. The
+/// cached client (a cheap Arc clone) keeps a warm pool. The key covers the trust-anchor inputs; an
+/// identity/pin change invalidates it explicitly via [`ClientCache::invalidate`], because
+/// `is_enrolled()` alone can't see a client-cert swap (5.1).
+///
 /// One cached client and the count of invalidations. A client is built outside the lock, from
 /// trust material read before; an invalidation while it is built makes that material stale, so
 /// the client then serves its own call only and is not kept.
 #[derive(Default)]
-struct ClientCache(Mutex<CacheSlot>);
+pub struct ClientCache(Mutex<CacheSlot>);
 
 #[derive(Default)]
 struct CacheSlot {
@@ -53,7 +54,11 @@ impl ClientCache {
         }
     }
 
-    fn invalidate(&self) {
+    /// Drop the cached client so the next [`build_client`] rebuilds it. Must be called on any
+    /// change to the trust material the client bakes in: the enrollment identity (store/clear) or
+    /// a TOFU pin reset — `is_enrolled()` in the cache key can't distinguish a cert swap on its
+    /// own (5.1).
+    pub fn invalidate(&self) {
         let mut slot = self.0.lock().unwrap();
         slot.generation += 1;
         slot.entry = None;
@@ -211,10 +216,11 @@ async fn read_within(
 /// Build the reqwest client for talking to `server_url`, choosing the strongest
 /// available trust anchor.
 pub fn build_client(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
 ) -> Result<reqwest::Client, AppError> {
-    client_for(server_url, allow_self_signed, true)
+    client_for(ctx, server_url, allow_self_signed, true)
 }
 
 /// Like [`build_client`], but never with the device identity: no mTLS client
@@ -223,13 +229,15 @@ pub fn build_client(
 /// source of a sync workspace: every sync loads without the identity, which is
 /// for the server of a workspace only.
 pub fn build_client_without_identity(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
 ) -> Result<reqwest::Client, AppError> {
-    client_for(server_url, allow_self_signed, false)
+    client_for(ctx, server_url, allow_self_signed, false)
 }
 
 fn client_for(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
     with_identity: bool,
@@ -239,15 +247,15 @@ fn client_for(
     // credentials to a non-TLS server. The scheme is never relaxed.
     crate::validation::validate_server_url_secure(server_url)?;
 
-    let generation = CLIENT_CACHE.generation();
+    let generation = ctx.clients().generation();
     // One is_enrolled() check (the held identity; the keyring is read while none is held), for both
     // the cache key and the trust-anchor choice below.
     // The key carries the choice, so a client built without the identity never answers a call
     // that wants it (and the other way round).
     // A keyring that fails to answer ends the call here, not at the gateway (R-2163).
-    let mtls = with_identity && crate::enrollment::is_enrolled()?;
+    let mtls = with_identity && crate::enrollment::is_enrolled(ctx)?;
     let key = format!("{server_url}|{allow_self_signed}|{mtls}");
-    if let Some(client) = CLIENT_CACHE.cached(&key) {
+    if let Some(client) = ctx.clients().cached(&key) {
         return Ok(client);
     }
 
@@ -257,12 +265,12 @@ fn client_for(
     // public-CA paths below — the pinned CA is a stronger trust anchor than a
     // single leaf pin and survives gateway leaf rotation (D2).
     let client = if mtls {
-        crate::enrollment::enrolled_client()?
+        crate::enrollment::enrolled_client(ctx)?
     } else if allow_self_signed {
         // NOT danger_accept_invalid_certs(true) — that would disable chain AND
         // hostname checks with no pinning, leaving every credential open to an
         // on-path MITM. Pin the server's certificate on first use instead.
-        crate::tofu::pinning_client(server_url)?
+        crate::tofu::pinning_client(ctx, server_url)?
     } else {
         // Public-CA path: full validation against the webpki roots from with_timeouts.
         with_timeouts(reqwest::Client::builder())
@@ -270,15 +278,8 @@ fn client_for(
             .map_err(AppError::from)?
     };
 
-    CLIENT_CACHE.keep(generation, key, &client);
+    ctx.clients().keep(generation, key, &client);
     Ok(client)
-}
-
-/// Drop the cached client so the next [`build_client`] rebuilds it. Must be called on any change to
-/// the trust material the client bakes in: the enrollment identity (store/clear) or a TOFU pin reset
-/// — `is_enrolled()` in the cache key can't distinguish a cert swap on its own (5.1).
-pub fn invalidate_client_cache() {
-    CLIENT_CACHE.invalidate();
 }
 
 #[cfg(test)]
@@ -287,7 +288,10 @@ mod tests {
         build_client, build_client_without_identity, follows, read_within, with_timeouts,
         ClientCache,
     };
-    use crate::keyring_store;
+    use crate::context::AppContext;
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
+    use crate::workspace::Workspace;
+    use std::path::Path;
     use std::time::Duration;
 
     /// Serve one HTTP answer without a length on a fresh loopback port: `parts` one after the
@@ -499,44 +503,58 @@ mod tests {
         assert!(cache.cached(key).is_none());
     }
 
+    fn standard() -> Workspace {
+        Workspace {
+            legacy_keys: true,
+            ..Workspace::for_test("standard")
+        }
+    }
+
     #[test]
     fn sync_identity_choice_is_part_of_the_client_cache_key() {
         // An enrolled identity that can't build an mTLS client: the identity path fails and the
         // path without it doesn't, so each result shows which client came back, cached or not.
-        let _keyring = keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
+        let keyring = MemoryKeyring::default();
+        let ctx = &AppContext::with_secrets(Path::new(""), Some(standard()), keyring.clone());
         for key in ["enroll|key", "enroll|cert", "enroll|ca"] {
-            keyring_store::set(key, "not a pem").unwrap();
+            keyring.set(key, "not a pem").unwrap();
         }
-        assert!(crate::enrollment::is_enrolled().unwrap());
-        // A URL no other test uses, so no other test's cached client can match these keys.
+        assert!(crate::enrollment::is_enrolled(ctx).unwrap());
         let url = "https://cache-choice.example/connections.json";
 
-        assert!(build_client(url, false).is_err());
-        assert!(build_client_without_identity(url, false).is_ok());
+        assert!(build_client(ctx, url, false).is_err());
+        assert!(build_client_without_identity(ctx, url, false).is_ok());
         assert!(
-            build_client(url, false).is_err(),
+            build_client(ctx, url, false).is_err(),
             "the cached client without identity must not answer a call that wants the identity"
         );
     }
 
     #[test]
     fn without_a_readable_keyring_no_client_goes_without_the_identity() {
-        let keyring = keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
+        let keyring = MemoryKeyring::default();
+        let ctx = &AppContext::with_secrets(Path::new(""), Some(standard()), keyring.clone());
         keyring.lock();
         let url = "https://locked-keyring.example/";
 
-        let error = build_client(url, false).map(|_| ()).unwrap_err();
+        let error = build_client(ctx, url, false).map(|_| ()).unwrap_err();
         assert_eq!(error.code(), "ERR_KEYRING", "{error}");
-        assert!(build_client_without_identity(url, false).is_ok());
+        assert!(build_client_without_identity(ctx, url, false).is_ok());
+    }
+
+    // One client per process answered every context before R-0710, pins and all.
+    #[test]
+    fn two_contexts_share_no_client() {
+        let (a, b) = (AppContext::blank(), AppContext::blank());
+        let url = "https://two-contexts.example";
+        let key = format!("{url}|false|false");
+
+        build_client(&a, url, false).unwrap();
+        assert!(a.clients().cached(&key).is_some());
+        assert!(b.clients().cached(&key).is_none());
+
+        // Nor does one drop the client of the other.
+        b.clients().invalidate();
+        assert!(a.clients().cached(&key).is_some());
     }
 }

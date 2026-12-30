@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
+use crate::context::AppContext;
 use crate::enrollment;
 use crate::error::AppError;
 use crate::models::{
@@ -27,20 +28,10 @@ pub(crate) fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> 
         .map_err(|err: tauri::Error| AppError::Io(std::io::Error::other(err.to_string())))
 }
 
-/// The data dir of the workspace of this process in the app data dir `base`. The launcher has
-/// none: an error, so nothing a workspace keeps lands in the app data dir.
-fn workspace_dir(base: &Path) -> Result<PathBuf, AppError> {
-    Ok(workspace::current()?.data_dir(base))
-}
-
-pub(crate) fn workspace_file(app: &tauri::AppHandle, file_name: &str) -> Result<PathBuf, AppError> {
-    Ok(workspace_dir(&app_data_dir(app)?)?.join(file_name))
-}
-
 /// connections.json in the workspace dir — the transient cache of a server/sync workspace. It
 /// is overwritten on every fetch/sync and is NOT the local store.
-pub fn data_path(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
-    workspace_file(app, "connections.json")
+pub fn data_path(ctx: &AppContext) -> Result<PathBuf, AppError> {
+    Ok(ctx.workspace_dir()?.join("connections.json"))
 }
 
 /// The connections file backing a given mode: local mode has its own store,
@@ -53,14 +44,16 @@ pub(crate) fn connections_file_name(mode: &SyncMode) -> &'static str {
 }
 
 /// The kind of the workspace of this process; the launcher has none.
-fn current_mode(base: &Path) -> Result<SyncMode, AppError> {
-    Ok(Meta::load(&workspace_dir(base)?)?.kind)
+fn current_mode(ctx: &AppContext) -> Result<SyncMode, AppError> {
+    Ok(Meta::load(&ctx.workspace_dir()?)?.kind)
 }
 
 /// The connections file of the workspace of this process: the local store of a local
 /// workspace, the server/sync cache otherwise.
-fn connections_path(base: &Path) -> Result<PathBuf, AppError> {
-    Ok(workspace_dir(base)?.join(connections_file_name(&current_mode(base)?)))
+fn connections_path(ctx: &AppContext) -> Result<PathBuf, AppError> {
+    Ok(ctx
+        .workspace_dir()?
+        .join(connections_file_name(&current_mode(ctx)?)))
 }
 
 fn ensure_parent(path: &Path) -> Result<(), AppError> {
@@ -264,27 +257,22 @@ pub(crate) fn read_json_or_default<T: DeserializeOwned + Default>(
 
 /// Writes the server/sync cache (connections.json). Used by the JWT fetch and
 /// the sync abruf — never for the local-mode store.
-pub fn write_connections(
-    app: &tauri::AppHandle,
-    connections: &[Connection],
-) -> Result<(), AppError> {
-    let path = data_path(app)?;
+pub fn write_connections(ctx: &AppContext, connections: &[Connection]) -> Result<(), AppError> {
+    let path = data_path(ctx)?;
     write_json_pretty(&path, connections)
 }
 
 /// Reads the connections of the workspace of this process: the local store of a local
 /// workspace, the server/sync cache otherwise.
-pub fn load_connections(app: &tauri::AppHandle) -> Result<Vec<Connection>, AppError> {
-    load_connections_in(&app_data_dir(app)?)
+pub fn load_connections(ctx: &AppContext) -> Result<Vec<Connection>, AppError> {
+    Ok(load_connections_counted(ctx)?.0)
 }
 
-fn load_connections_in(base: &Path) -> Result<Vec<Connection>, AppError> {
-    Ok(load_connections_counted(base)?.0)
-}
-
-/// The connections in `base`, and how many entries of the file this version does not read.
-pub(crate) fn load_connections_counted(base: &Path) -> Result<(Vec<Connection>, usize), AppError> {
-    let entries = read_json_or_default::<Vec<serde_json::Value>>(&connections_path(base)?)?;
+/// [`load_connections`], and how many entries of the file this version does not read.
+pub(crate) fn load_connections_counted(
+    ctx: &AppContext,
+) -> Result<(Vec<Connection>, usize), AppError> {
+    let entries = read_json_or_default::<Vec<serde_json::Value>>(&connections_path(ctx)?)?;
     let (read, _, unreadable) = readable_connections(entries);
     Ok((read, unreadable.len()))
 }
@@ -328,19 +316,12 @@ static SAVING_CONNECTIONS: Mutex<()> = Mutex::new(());
 /// Persists connections to the file of the workspace of this process. In a server workspace
 /// the connections are owned by the server (written through the API), so this is hit only for
 /// a local workspace (the local store) and a sync workspace (the cache).
-pub fn save_connections(
-    app: &tauri::AppHandle,
-    connections: &[Connection],
-) -> Result<(), AppError> {
+pub fn save_connections(ctx: &AppContext, connections: &[Connection]) -> Result<(), AppError> {
     let _saving = SAVING_CONNECTIONS
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    save_connections_in(&app_data_dir(app)?, connections)
-}
-
-fn save_connections_in(base: &Path, connections: &[Connection]) -> Result<(), AppError> {
-    let dir = workspace_dir(base)?;
-    let mode = current_mode(base)?;
+    let dir = ctx.workspace_dir()?;
+    let mode = current_mode(ctx)?;
     let path = dir.join(connections_file_name(&mode));
     if matches!(mode, SyncMode::Local) {
         set_aside_if_unreadable(&dir, &path)?;
@@ -413,19 +394,21 @@ pub(crate) fn migrate_between(
 /// workspace of this process (`mode` is its kind); the launcher gets the prefs and the defaults.
 /// For Rust's own reads: the webview never sees what this returns, so the base of its next save
 /// stays as it is.
-pub fn load_settings(app: &tauri::AppHandle) -> Result<Settings, AppError> {
-    load_settings_in(&app_data_dir(app)?, None)
+pub fn load_settings(ctx: &AppContext) -> Result<Settings, AppError> {
+    load_settings_in(ctx, None)
 }
 
 /// [`load_settings`] for the webview of the window `label`: what the main window gets is the
 /// base against which [`save_settings`] tells what the webview changed.
-pub fn load_settings_for_window(app: &tauri::AppHandle, label: &str) -> Result<Settings, AppError> {
-    load_settings_in(&app_data_dir(app)?, base_for(label, &SEEN_PREFS))
+pub fn load_settings_for_window(ctx: &AppContext, label: &str) -> Result<Settings, AppError> {
+    load_settings_in(ctx, base_for(label, &SEEN_PREFS))
 }
 
 /// `webview`: the base this read sets, if it is for the webview.
-fn load_settings_in(base: &Path, webview: Option<&SeenPrefs>) -> Result<Settings, AppError> {
-    let meta = workspace::current()
+fn load_settings_in(ctx: &AppContext, webview: Option<&SeenPrefs>) -> Result<Settings, AppError> {
+    let base = ctx.base();
+    let meta = ctx
+        .workspace()
         .ok()
         .map(|ws| Meta::load(&ws.data_dir(base)))
         .transpose()?;
@@ -444,20 +427,26 @@ fn load_settings_in(base: &Path, webview: Option<&SeenPrefs>) -> Result<Settings
 /// Saves what the webview changed: the fields of the workspace to its `workspace.json`, the
 /// prefs to `prefs.json`. Never the kind of the workspace, nor a URL other than the one it has.
 /// The launcher has no workspace and saves the prefs alone.
-pub fn save_settings(app: &tauri::AppHandle, settings: &Settings) -> Result<(), AppError> {
-    save_settings_in(&app_data_dir(app)?, &SEEN_PREFS, settings)
+pub fn save_settings(ctx: &AppContext, settings: &Settings) -> Result<(), AppError> {
+    save_settings_in(ctx, &SEEN_PREFS, settings)
 }
 
-fn save_settings_in(base: &Path, seen: &SeenPrefs, settings: &Settings) -> Result<(), AppError> {
+/// `seen`: what the webview last got of the prefs.
+fn save_settings_in(
+    ctx: &AppContext,
+    seen: &SeenPrefs,
+    settings: &Settings,
+) -> Result<(), AppError> {
+    let base = ctx.base();
     if let Some(snippets) = &settings.snippets {
         validate_snippets(snippets)?;
     }
-    if let Ok(ws) = workspace::current() {
+    if let Ok(ws) = ctx.workspace() {
         let _meta = meta_lock();
         let dir = ws.data_dir(base);
         let meta = Meta::load(&dir)?;
         let updated = meta_with(&meta, settings, || {
-            enrollment::holds_identity(&ws.keyring_prefix())
+            enrollment::holds_identity(ctx.secrets().as_ref(), &ws.keyring_prefix())
         })?;
         if updated != meta {
             updated.store(&dir)?;
@@ -478,10 +467,11 @@ fn save_settings_in(base: &Path, seen: &SeenPrefs, settings: &Settings) -> Resul
     Ok(())
 }
 
-/// [`save_settings_in`] in the app data dir `base`, for the tests of other modules.
+/// [`save_settings`] of a webview that saw no prefs yet, for the tests of other modules: they
+/// share no [`SEEN_PREFS`].
 #[cfg(test)]
-pub(crate) fn save_settings_at(base: &Path, settings: &Settings) -> Result<(), AppError> {
-    save_settings_in(base, &SeenPrefs::new(), settings)
+pub(crate) fn save_settings_unseen(ctx: &AppContext, settings: &Settings) -> Result<(), AppError> {
+    save_settings_in(ctx, &SeenPrefs::new(), settings)
 }
 
 /// Held while this process reads and rewrites the `workspace.json` of its workspace
@@ -499,16 +489,16 @@ const URL_TAKEN: &str =
     "this workspace took the URL of another server while this device registered";
 
 /// Makes `url`, where a registration of this device just succeeded, the URL of the workspace of
-/// this process in the app data dir `base`, if it has none yet: the identity is that server's,
+/// this process, if it has none yet: the identity is that server's,
 /// and the purge revokes it there. The sign-in that follows finds it kept ([`meta_with`] takes
 /// no first URL beside an identity). The registration checked the URL as every call to a server
 /// does (`http_client`). A workspace with a URL of that server keeps it: the registration went
 /// there ([`workspace::sign_in_url`]). One that took another server meanwhile (a save of the
 /// settings while the registration waited for the server) is an error: the identity would be
 /// revoked at the wrong server, and the caller resets it.
-pub(crate) fn keep_enrolled_url(base: &Path, url: &str) -> Result<(), AppError> {
+pub(crate) fn keep_enrolled_url(ctx: &AppContext, url: &str) -> Result<(), AppError> {
     let _meta = meta_lock();
-    let dir = workspace_dir(base)?;
+    let dir = ctx.workspace_dir()?;
     let meta = Meta::load(&dir)?;
     match &meta.url {
         None => Meta {
@@ -1167,17 +1157,18 @@ mod settings_tests {
     use serde_json::{json, Value};
 
     use super::{
-        base_for, keep_enrolled_url, keep_unchanged, load_connections_in, load_settings_in,
-        save_connections_in, save_settings_in, write_json_atomic, write_json_pretty, Prefs,
-        PrefsLock, SeenPrefs, IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
+        base_for, keep_enrolled_url, keep_unchanged, load_connections, load_settings_in,
+        save_connections, save_settings_in, write_json_atomic, write_json_pretty, Prefs, PrefsLock,
+        SeenPrefs, IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
     };
+    use crate::context::AppContext;
     use crate::error::AppError;
-    use crate::keyring_store;
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
     use crate::models::{
         Connection, RdpClient, RdpScalingMode, RdpWindowMode, Settings, Snippet, SshConsole,
         SyncMode, TerminalCursor, TerminalPrefs, TerminalTheme,
     };
-    use crate::workspace::{self, EnteredWorkspace, Meta, Workspace, WorkspaceId, PALETTE};
+    use crate::workspace::{self, Meta, Workspace, PALETTE};
 
     /// A directory of its own for one test case under the system temp dir, gone with the guard.
     struct Scratch(PathBuf);
@@ -1204,11 +1195,7 @@ mod settings_tests {
     const LEGACY_CONNECTIONS: &str = r#"[{"id":"old","name":"old","kind":"ssh"}]"#;
 
     fn workspace(id: &str) -> Workspace {
-        Workspace {
-            id: WorkspaceId::parse(id).unwrap(),
-            name: id.to_string(),
-            legacy_keys: false,
-        }
+        Workspace::for_test(id)
     }
 
     fn meta(kind: SyncMode, url: Option<&str>) -> Meta {
@@ -1233,9 +1220,9 @@ mod settings_tests {
         meta.store(&workspace(id).data_dir(base)).unwrap();
     }
 
-    /// While the guard lives, this thread is the process of the workspace `id`.
-    fn enter(id: &str) -> EnteredWorkspace {
-        workspace::enter(workspace(id))
+    /// The launcher in `base`.
+    fn launcher(base: &Path) -> AppContext {
+        AppContext::for_test(base, None)
     }
 
     fn meta_in(base: &Path, id: &str) -> Meta {
@@ -1276,10 +1263,10 @@ mod settings_tests {
         let scratch = Scratch::new("settings-round-trip");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let process = SeenPrefs::new();
 
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         assert_eq!(settings.mode, SyncMode::Server, "the kind is the mode");
         settings.language = Some("en".to_string());
         settings.store_passwords = true;
@@ -1306,13 +1293,10 @@ mod settings_tests {
         settings.restore_sessions = true;
         settings.open_sessions = vec!["c2".to_string(), "c1".to_string()];
         settings.snippets = Some(vec![snippet("Disk", "df -h")]);
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
 
         // The next process of the workspace reads what this one saved.
-        assert_eq!(
-            wire(&load_settings_in(base, None).unwrap()),
-            wire(&settings)
-        );
+        assert_eq!(wire(&load_settings_in(ctx, None).unwrap()), wire(&settings));
         // The device's half in prefs.json, the workspace's in its workspace.json.
         assert_eq!(
             json_of(&base.join(PREFS_FILE)),
@@ -1371,16 +1355,16 @@ mod settings_tests {
         old.as_object_mut().unwrap().remove("favoriteConnections");
         fs::write(dir_b.join("workspace.json"), old.to_string()).unwrap();
         {
-            let _a = enter("a");
+            let ctx = &AppContext::of(base, "a");
             let process = SeenPrefs::new();
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.favorite_connections = vec!["fav".to_string()];
             // A device-wide change too, so prefs.json is written.
             settings.language = Some("en".to_string());
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
         }
-        let _b = enter("b");
-        assert!(load_settings_in(base, None)
+        let ctx = &AppContext::of(base, "b");
+        assert!(load_settings_in(ctx, None)
             .unwrap()
             .favorite_connections
             .is_empty());
@@ -1408,18 +1392,18 @@ mod settings_tests {
         fs::write(dir_b.join("workspace.json"), old.to_string()).unwrap();
         assert!(Settings::default().probe_reachability);
         {
-            let _a = enter("a");
+            let ctx = &AppContext::of(base, "a");
             let process = SeenPrefs::new();
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             assert!(settings.probe_reachability, "on unless turned off");
             settings.probe_reachability = false;
             settings.language = Some("en".to_string());
-            save_settings_in(base, &process, &settings).unwrap();
-            assert!(!load_settings_in(base, None).unwrap().probe_reachability);
+            save_settings_in(ctx, &process, &settings).unwrap();
+            assert!(!load_settings_in(ctx, None).unwrap().probe_reachability);
         }
         assert!(!meta_in(base, "a").probe_reachability);
-        let _b = enter("b");
-        assert!(load_settings_in(base, None).unwrap().probe_reachability);
+        let ctx = &AppContext::of(base, "b");
+        assert!(load_settings_in(ctx, None).unwrap().probe_reachability);
         // The device-wide half does not carry it.
         let prefs = json_of(&base.join(PREFS_FILE));
         assert_eq!(prefs["language"], "en");
@@ -1441,18 +1425,18 @@ mod settings_tests {
         old_prefs.as_object_mut().unwrap().remove("restoreSessions");
         fs::write(base.join(PREFS_FILE), old_prefs.to_string()).unwrap();
         {
-            let _b = enter("b");
-            let settings = load_settings_in(base, None).unwrap();
+            let ctx = &AppContext::of(base, "b");
+            let settings = load_settings_in(ctx, None).unwrap();
             assert!(!settings.restore_sessions, "restoring is off unless chosen");
             assert!(settings.open_sessions.is_empty());
         }
         {
-            let _a = enter("a");
+            let ctx = &AppContext::of(base, "a");
             let process = SeenPrefs::new();
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.open_sessions = vec!["s2".to_string(), "s1".to_string()];
             settings.restore_sessions = true;
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
         }
         assert_eq!(
             meta_in(base, "a").open_sessions,
@@ -1463,8 +1447,8 @@ mod settings_tests {
         let prefs = json_of(&base.join(PREFS_FILE));
         assert_eq!(prefs["restoreSessions"], true);
         assert!(prefs.get("openSessions").is_none());
-        let _b = enter("b");
-        let in_b = load_settings_in(base, None).unwrap();
+        let ctx = &AppContext::of(base, "b");
+        let in_b = load_settings_in(ctx, None).unwrap();
         assert!(in_b.restore_sessions);
         assert!(in_b.open_sessions.is_empty());
     }
@@ -1493,7 +1477,7 @@ mod settings_tests {
         let scratch = Scratch::new("settings-newer-prefs");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Local, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let mut newer = serde_json::to_value(Prefs::default()).unwrap();
         newer["rdpWindowMode"] = json!("tiled");
         newer["sshConsole"] = json!("tmux");
@@ -1503,7 +1487,7 @@ mod settings_tests {
         fs::write(base.join(PREFS_FILE), newer.to_string()).unwrap();
 
         let process = SeenPrefs::new();
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         assert_eq!(
             settings.rdp_window_mode,
             RdpWindowMode::Fit,
@@ -1512,7 +1496,7 @@ mod settings_tests {
         assert_eq!(settings.ssh_console, SshConsole::default());
         assert_eq!(settings.terminal.theme, TerminalTheme::default());
         settings.language = Some("en".to_string());
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         let prefs = json_of(&base.join(PREFS_FILE));
         assert_eq!(prefs["language"], "en");
         assert_eq!(prefs["rdpWindowMode"], "tiled");
@@ -1523,7 +1507,7 @@ mod settings_tests {
 
         // A field changed here is written as changed.
         settings.rdp_window_mode = RdpWindowMode::Fullscreen;
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         let prefs = json_of(&base.join(PREFS_FILE));
         assert_eq!(prefs["rdpWindowMode"], "fullscreen");
         assert_eq!(prefs["laterOption"], json!({"on": true}));
@@ -1560,9 +1544,9 @@ mod settings_tests {
         let scratch = Scratch::new("settings-h264");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Local, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         assert!(
-            load_settings_in(base, None).unwrap().rdp_h264,
+            load_settings_in(ctx, None).unwrap().rdp_h264,
             "no prefs.json"
         );
         // A prefs.json written before R-1102.
@@ -1570,12 +1554,12 @@ mod settings_tests {
         old_prefs.as_object_mut().unwrap().remove("rdpH264");
         fs::write(base.join(PREFS_FILE), old_prefs.to_string()).unwrap();
         let process = SeenPrefs::new();
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         assert!(settings.rdp_h264, "an old prefs.json");
         settings.rdp_h264 = false;
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(json_of(&base.join(PREFS_FILE))["rdpH264"], false);
-        assert!(!load_settings_in(base, None).unwrap().rdp_h264);
+        assert!(!load_settings_in(ctx, None).unwrap().rdp_h264);
     }
 
     fn snippet(name: &str, command: &str) -> Snippet {
@@ -1597,22 +1581,22 @@ mod settings_tests {
         old.as_object_mut().unwrap().remove("snippets");
         fs::write(dir_b.join("workspace.json"), old.to_string()).unwrap();
         {
-            let _b = enter("b");
-            let settings = load_settings_in(base, None).unwrap();
+            let ctx = &AppContext::of(base, "b");
+            let settings = load_settings_in(ctx, None).unwrap();
             assert_eq!(
                 settings.snippets, None,
                 "no list of its own: the default list"
             );
         }
         let saved = |snippets: Option<Vec<Snippet>>| {
-            let _a = enter("a");
+            let ctx = &AppContext::of(base, "a");
             let process = SeenPrefs::new();
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.snippets = snippets;
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
             (
                 meta_in(base, "a").snippets,
-                load_settings_in(base, None).unwrap().snippets,
+                load_settings_in(ctx, None).unwrap().snippets,
             )
         };
         let list = vec![
@@ -1627,12 +1611,12 @@ mod settings_tests {
         );
         assert_eq!(saved(None), (None, None));
         // The list is the workspace's: neither prefs.json nor another workspace has it.
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let process = SeenPrefs::new();
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         settings.snippets = Some(vec![snippet("Up", "uptime")]);
         settings.language = Some("en".to_string());
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(json_of(&base.join(PREFS_FILE))["language"], "en");
         assert!(json_of(&base.join(PREFS_FILE)).get("snippets").is_none());
         let wire = json_of(&workspace("a").data_dir(base).join("workspace.json"));
@@ -1640,9 +1624,8 @@ mod settings_tests {
             wire["snippets"],
             serde_json::json!([{"name": "Up", "command": "uptime"}])
         );
-        drop(_a);
-        let _b = enter("b");
-        assert_eq!(load_settings_in(base, None).unwrap().snippets, None);
+        let ctx = &AppContext::of(base, "b");
+        assert_eq!(load_settings_in(ctx, None).unwrap().snippets, None);
     }
 
     #[test]
@@ -1650,13 +1633,13 @@ mod settings_tests {
         let scratch = Scratch::new("settings-snippets-bounds");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Local, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let process = SeenPrefs::new();
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         settings.language = Some("en".to_string());
         settings.snippets = Some(vec![snippet("", "df -h")]);
         assert!(matches!(
-            save_settings_in(base, &process, &settings),
+            save_settings_in(ctx, &process, &settings),
             Err(AppError::Validation(_))
         ));
         assert_eq!(meta_in(base, "a").snippets, None);
@@ -1671,14 +1654,14 @@ mod settings_tests {
         let scratch = Scratch::new("settings-window-base");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Local, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let process = SeenPrefs::new();
 
         for label in ["terminal-3", "rdp-7", "launcher"] {
-            load_settings_in(base, base_for(label, &process)).unwrap();
+            load_settings_in(ctx, base_for(label, &process)).unwrap();
             assert!(process.lock().is_none(), "{label} set the base");
         }
-        load_settings_in(base, base_for(crate::pty::MAIN, &process)).unwrap();
+        load_settings_in(ctx, base_for(crate::pty::MAIN, &process)).unwrap();
         assert!(process.lock().is_some());
     }
 
@@ -1688,10 +1671,10 @@ mod settings_tests {
         let base = &scratch.0;
         let kept = "https://ops:geheim@sync.example.com/c.json?token=t0ken";
         make(base, "s", &meta(SyncMode::Sync, Some(kept)));
-        let _s = enter("s");
+        let ctx = &AppContext::of(base, "s");
         let process = SeenPrefs::new();
 
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         let shown = settings.sync_url.clone().unwrap();
         assert!(
             !shown.contains("geheim") && !shown.contains("t0ken"),
@@ -1700,7 +1683,7 @@ mod settings_tests {
         assert_eq!(Some(shown), workspace::shown_url(kept));
 
         settings.interval_minutes = 7;
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(kept));
         assert_eq!(meta_in(base, "s").interval_minutes, 7);
     }
@@ -1714,29 +1697,29 @@ mod settings_tests {
         let (first, second) = (SeenPrefs::new(), SeenPrefs::new());
         // Both windows open on the prefs as they were.
         let mut in_a = {
-            let _a = enter("a");
-            load_settings_in(base, Some(&first)).unwrap()
+            let ctx = &AppContext::of(base, "a");
+            load_settings_in(ctx, Some(&first)).unwrap()
         };
         let mut in_b = {
-            let _b = enter("b");
-            load_settings_in(base, Some(&second)).unwrap()
+            let ctx = &AppContext::of(base, "b");
+            load_settings_in(ctx, Some(&second)).unwrap()
         };
 
         in_a.language = Some("en".to_string());
         {
-            let _a = enter("a");
-            save_settings_in(base, &first, &in_a).unwrap();
+            let ctx = &AppContext::of(base, "a");
+            save_settings_in(ctx, &first, &in_a).unwrap();
         }
         // The second window still shows the old language and changes another field.
         in_b.store_passwords = true;
         {
-            let _b = enter("b");
-            save_settings_in(base, &second, &in_b).unwrap();
+            let ctx = &AppContext::of(base, "b");
+            save_settings_in(ctx, &second, &in_b).unwrap();
         }
 
         for id in ["a", "b"] {
-            let _ws = enter(id);
-            let settings = load_settings_in(base, None).unwrap();
+            let ctx = &AppContext::of(base, id);
+            let settings = load_settings_in(ctx, None).unwrap();
             assert_eq!(
                 settings.language.as_deref(),
                 Some("en"),
@@ -1746,8 +1729,8 @@ mod settings_tests {
         }
         // Saved again from its old view, the second window still leaves the language be.
         {
-            let _b = enter("b");
-            save_settings_in(base, &second, &in_b).unwrap();
+            let ctx = &AppContext::of(base, "b");
+            save_settings_in(ctx, &second, &in_b).unwrap();
         }
         assert_eq!(json_of(&base.join(PREFS_FILE))["language"], "en");
     }
@@ -1771,7 +1754,7 @@ mod settings_tests {
             .to_string(),
         )
         .unwrap();
-        let settings = load_settings_in(base, None).unwrap();
+        let settings = load_settings_in(&launcher(base), None).unwrap();
         assert_eq!(settings.language.as_deref(), Some("en"));
         assert_eq!(settings.ssh_console, SshConsole::Embedded);
         // Ansible runs where SSH opens, as before it had a console of its own (R-1927).
@@ -1798,7 +1781,7 @@ mod settings_tests {
         partial["terminal"] = json!({"fontSize": 18});
         fs::write(base.join(PREFS_FILE), partial.to_string()).unwrap();
         assert_eq!(
-            load_settings_in(base, None).unwrap().terminal,
+            load_settings_in(&launcher(base), None).unwrap().terminal,
             TerminalPrefs {
                 font_size: 18,
                 ..TerminalPrefs::default()
@@ -1811,13 +1794,13 @@ mod settings_tests {
         let scratch = Scratch::new("settings-rdp-client");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Local, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let seen = SeenPrefs::new();
         for client in [RdpClient::Embedded, RdpClient::Os] {
-            let mut settings = load_settings_in(base, Some(&seen)).unwrap();
+            let mut settings = load_settings_in(ctx, Some(&seen)).unwrap();
             settings.rdp_client = client;
-            save_settings_in(base, &seen, &settings).unwrap();
-            assert_eq!(load_settings_in(base, None).unwrap().rdp_client, client);
+            save_settings_in(ctx, &seen, &settings).unwrap();
+            assert_eq!(load_settings_in(ctx, None).unwrap().rdp_client, client);
             let wire_name = if client == RdpClient::Embedded {
                 "embedded"
             } else {
@@ -1835,26 +1818,26 @@ mod settings_tests {
         make(base, "b", &meta(SyncMode::Local, None));
         let (first, second) = (SeenPrefs::new(), SeenPrefs::new());
         let mut in_a = {
-            let _a = enter("a");
-            load_settings_in(base, Some(&first)).unwrap()
+            let ctx = &AppContext::of(base, "a");
+            load_settings_in(ctx, Some(&first)).unwrap()
         };
         let mut in_b = {
-            let _b = enter("b");
-            load_settings_in(base, Some(&second)).unwrap()
+            let ctx = &AppContext::of(base, "b");
+            load_settings_in(ctx, Some(&second)).unwrap()
         };
 
         in_a.terminal.font_size = 16;
         {
-            let _a = enter("a");
-            save_settings_in(base, &first, &in_a).unwrap();
+            let ctx = &AppContext::of(base, "a");
+            save_settings_in(ctx, &first, &in_a).unwrap();
         }
         // The second window, on the old view, changes the console only.
         in_b.ssh_console = SshConsole::External;
         {
-            let _b = enter("b");
-            save_settings_in(base, &second, &in_b).unwrap();
+            let ctx = &AppContext::of(base, "b");
+            save_settings_in(ctx, &second, &in_b).unwrap();
         }
-        let both = load_settings_in(base, None).unwrap();
+        let both = load_settings_in(&launcher(base), None).unwrap();
         assert_eq!(both.terminal.font_size, 16, "the first change is lost");
         assert_eq!(
             both.ssh_console,
@@ -1866,11 +1849,11 @@ mod settings_tests {
         // takes its whole view, the old font size with it.
         in_b.terminal.theme = TerminalTheme::Light;
         {
-            let _b = enter("b");
-            save_settings_in(base, &second, &in_b).unwrap();
+            let ctx = &AppContext::of(base, "b");
+            save_settings_in(ctx, &second, &in_b).unwrap();
         }
         assert_eq!(
-            load_settings_in(base, None).unwrap().terminal,
+            load_settings_in(&launcher(base), None).unwrap().terminal,
             TerminalPrefs {
                 theme: TerminalTheme::Light,
                 ..TerminalPrefs::default()
@@ -1887,28 +1870,28 @@ mod settings_tests {
         // The only test on the base of this process (`SEEN_PREFS`, which `load_settings` and
         // the commands share); every other test takes one of its own.
         let mut in_a = {
-            let _a = enter("a");
-            load_settings_in(base, Some(&SEEN_PREFS)).unwrap()
+            let ctx = &AppContext::of(base, "a");
+            load_settings_in(ctx, Some(&SEEN_PREFS)).unwrap()
         };
         // Another window changes the language.
         {
-            let _b = enter("b");
+            let ctx = &AppContext::of(base, "b");
             let other = SeenPrefs::new();
-            let mut in_b = load_settings_in(base, Some(&other)).unwrap();
+            let mut in_b = load_settings_in(ctx, Some(&other)).unwrap();
             in_b.language = Some("en".to_string());
-            save_settings_in(base, &other, &in_b).unwrap();
+            save_settings_in(ctx, &other, &in_b).unwrap();
         }
         {
-            let _a = enter("a");
+            let ctx = &AppContext::of(base, "a");
             // Rust reads the settings for itself: a sync tick, a connection being opened ...
-            let read = load_settings_in(base, None).unwrap();
+            let read = load_settings_in(ctx, None).unwrap();
             assert_eq!(read.language.as_deref(), Some("en"));
             // ... while the webview still shows the old language and changes another field.
             in_a.store_passwords = true;
-            save_settings_in(base, &SEEN_PREFS, &in_a).unwrap();
+            save_settings_in(ctx, &SEEN_PREFS, &in_a).unwrap();
         }
 
-        let saved = load_settings_in(base, None).unwrap();
+        let saved = load_settings_in(&launcher(base), None).unwrap();
         assert_eq!(
             saved.language.as_deref(),
             Some("en"),
@@ -1925,22 +1908,22 @@ mod settings_tests {
         make(base, "b", &meta(SyncMode::Local, None));
         // Another window changes the language.
         {
-            let _b = enter("b");
+            let ctx = &AppContext::of(base, "b");
             let other = SeenPrefs::new();
-            let mut in_b = load_settings_in(base, Some(&other)).unwrap();
+            let mut in_b = load_settings_in(ctx, Some(&other)).unwrap();
             in_b.language = Some("en".to_string());
-            save_settings_in(base, &other, &in_b).unwrap();
+            save_settings_in(ctx, &other, &in_b).unwrap();
         }
 
         // A process whose webview never loaded through the base (until R-0431 T14 every one)
         // saves all of the prefs it sends, as every save did before the split.
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let mine = Settings {
             language: None,
             store_passwords: true,
-            ..load_settings_in(base, None).unwrap()
+            ..load_settings_in(ctx, None).unwrap()
         };
-        save_settings_in(base, &SeenPrefs::new(), &mine).unwrap();
+        save_settings_in(ctx, &SeenPrefs::new(), &mine).unwrap();
 
         let mut expected = serde_json::to_value(Prefs::from(&mine)).unwrap();
         expected["schemaVersion"] = json!(super::SCHEMA_VERSION);
@@ -1952,15 +1935,15 @@ mod settings_tests {
         let scratch = Scratch::new("settings-kind");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, Some(SERVER_URL)));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let process = SeenPrefs::new();
 
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         settings.mode = SyncMode::Local;
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
 
         assert_eq!(meta_in(base, "a").kind, SyncMode::Server);
-        assert_eq!(load_settings_in(base, None).unwrap().mode, SyncMode::Server);
+        assert_eq!(load_settings_in(ctx, None).unwrap().mode, SyncMode::Server);
     }
 
     #[test]
@@ -1968,20 +1951,20 @@ mod settings_tests {
         let scratch = Scratch::new("settings-url");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, None));
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let process = SeenPrefs::new();
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         assert_eq!(settings.server_url, None);
 
         // The first login brings the URL.
         settings.server_url = Some(SERVER_URL.to_string());
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(meta_in(base, "a").url.as_deref(), Some(SERVER_URL));
 
         // The same URL with blanks around it, an empty field or none keep it.
         for same in [Some(format!(" {SERVER_URL} ")), Some(String::new()), None] {
             settings.server_url = same.clone();
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
             assert_eq!(
                 meta_in(base, "a").url.as_deref(),
                 Some(SERVER_URL),
@@ -1998,7 +1981,7 @@ mod settings_tests {
             ..settings.clone()
         };
         assert!(matches!(
-            save_settings_in(base, &process, &other),
+            save_settings_in(ctx, &process, &other),
             Err(AppError::Validation(_))
         ));
         assert_eq!(
@@ -2010,7 +1993,7 @@ mod settings_tests {
         );
         assert_eq!(fs::read(base.join(PREFS_FILE)).ok(), prefs_before);
         assert_eq!(
-            load_settings_in(base, None).unwrap().server_url.as_deref(),
+            load_settings_in(ctx, None).unwrap().server_url.as_deref(),
             Some(SERVER_URL)
         );
     }
@@ -2020,24 +2003,24 @@ mod settings_tests {
         let scratch = Scratch::new("settings-sync");
         let base = &scratch.0;
         make(base, "s", &meta(SyncMode::Sync, Some(SYNC_URL)));
-        let _s = enter("s");
+        let ctx = &AppContext::of(base, "s");
         let process = SeenPrefs::new();
 
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         assert_eq!(settings.mode, SyncMode::Sync);
         assert_eq!(settings.sync_url.as_deref(), Some(SYNC_URL));
         assert_eq!(settings.server_url, None);
 
         // A server URL has no place in a sync workspace.
         settings.server_url = Some(SERVER_URL.to_string());
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(SYNC_URL));
-        assert_eq!(load_settings_in(base, None).unwrap().server_url, None);
+        assert_eq!(load_settings_in(ctx, None).unwrap().server_url, None);
 
         // Another source is another workspace.
         settings.sync_url = Some("https://elsewhere.example.com/connections.json".to_string());
         assert!(matches!(
-            save_settings_in(base, &process, &settings),
+            save_settings_in(ctx, &process, &settings),
             Err(AppError::Validation(_))
         ));
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(SYNC_URL));
@@ -2052,12 +2035,12 @@ mod settings_tests {
         make(base, "s", &meta(SyncMode::Sync, Some(SYNC_URL)));
         let process = SeenPrefs::new();
         {
-            let _a = enter("a");
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let ctx = &AppContext::of(base, "a");
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             // What the session saves after a sign-in at the same server, spelled otherwise.
             settings.server_url = Some(" https://AH.example.com:443/ ".to_string());
             settings.last_username = Some("admin".to_string());
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
             assert_eq!(
                 meta_in(base, "a"),
                 Meta {
@@ -2075,7 +2058,7 @@ mod settings_tests {
             ] {
                 settings.server_url = Some(other.to_string());
                 settings.last_username = Some("ops".to_string());
-                let refused = save_settings_in(base, &process, &settings).unwrap_err();
+                let refused = save_settings_in(ctx, &process, &settings).unwrap_err();
                 assert!(
                     matches!(&refused, AppError::Validation(msg) if msg.as_str() == URL_KEPT),
                     "{other}: {refused:?}"
@@ -2089,11 +2072,11 @@ mod settings_tests {
             }
         }
         // A sync source is the same one only as it is spelled: another path is another source.
-        let _s = enter("s");
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let ctx = &AppContext::of(base, "s");
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         settings.sync_url = Some("https://sync.example.com/other.json".to_string());
         assert!(matches!(
-            save_settings_in(base, &process, &settings),
+            save_settings_in(ctx, &process, &settings),
             Err(AppError::Validation(_))
         ));
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(SYNC_URL));
@@ -2107,8 +2090,8 @@ mod settings_tests {
         make(base, "s", &meta(SyncMode::Sync, None));
         let process = SeenPrefs::new();
         {
-            let _a = enter("a");
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let ctx = &AppContext::of(base, "a");
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             for bad in [
                 "http://ah.example.com",
                 "ftp://ah.example.com",
@@ -2117,7 +2100,7 @@ mod settings_tests {
                 settings.server_url = Some(bad.to_string());
                 assert!(
                     matches!(
-                        save_settings_in(base, &process, &settings),
+                        save_settings_in(ctx, &process, &settings),
                         Err(AppError::Validation(_))
                     ),
                     "{bad}"
@@ -2126,56 +2109,58 @@ mod settings_tests {
             }
             // As the workspace list and the sign-in take it: http only on loopback.
             settings.server_url = Some("http://127.0.0.1:8000".to_string());
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
             assert_eq!(
                 meta_in(base, "a").url.as_deref(),
                 Some("http://127.0.0.1:8000")
             );
         }
-        let _s = enter("s");
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let ctx = &AppContext::of(base, "s");
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         for bad in [
             "http://sync.example.com/connections.json",
             "http://127.0.0.1/connections.json",
         ] {
             settings.sync_url = Some(bad.to_string());
-            assert!(
-                save_settings_in(base, &process, &settings).is_err(),
-                "{bad}"
-            );
+            assert!(save_settings_in(ctx, &process, &settings).is_err(), "{bad}");
             assert_eq!(meta_in(base, "s").url, None, "{bad}");
         }
         settings.sync_url = Some(SYNC_URL.to_string());
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(SYNC_URL));
+    }
+
+    /// The process of the workspace `id` in `base` with the keyring `keyring`.
+    fn opened(base: &Path, keyring: &MemoryKeyring, id: &str) -> AppContext {
+        AppContext::with_secrets(base, Some(workspace(id)), keyring.clone())
     }
 
     /// A device identity behind the keyring prefix of the workspace `id`, as far as
     /// `enrollment::holds_identity` looks: one entry of it is one.
-    fn hold_identity(id: &str) {
+    fn hold_identity(keyring: &MemoryKeyring, id: &str) {
         let key = format!("{}enroll|cert", workspace(id).keyring_prefix());
-        keyring_store::set(&key, "pem").unwrap();
+        keyring.set(&key, "pem").unwrap();
     }
 
     #[test]
     fn login_binding_a_server_workspace_with_a_device_identity_takes_no_first_url() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("settings-identity");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, None));
         make(base, "b", &meta(SyncMode::Server, Some(SERVER_URL)));
         make(base, "s", &meta(SyncMode::Sync, None));
         for id in ["a", "b", "s"] {
-            hold_identity(id);
+            hold_identity(&keyring, id);
         }
         let process = SeenPrefs::new();
         {
             // No first URL beside an identity: the purge would revoke it there.
-            let _a = enter("a");
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let ctx = &opened(base, &keyring, "a");
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.server_url = Some(SERVER_URL.to_string());
             settings.last_username = Some("admin".to_string());
-            let refused = save_settings_in(base, &process, &settings).unwrap_err();
+            let refused = save_settings_in(ctx, &process, &settings).unwrap_err();
             assert!(
                 matches!(&refused, AppError::Validation(msg) if msg.as_str() == IDENTITY_WITHOUT_URL),
                 "{refused:?}"
@@ -2184,10 +2169,10 @@ mod settings_tests {
         }
         {
             // Nor another server for one that has a URL; its own, however spelled, goes.
-            let _b = enter("b");
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let ctx = &opened(base, &keyring, "b");
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.server_url = Some("https://other.example.com".to_string());
-            let refused = save_settings_in(base, &process, &settings).unwrap_err();
+            let refused = save_settings_in(ctx, &process, &settings).unwrap_err();
             assert!(
                 matches!(&refused, AppError::Validation(msg) if msg.as_str() == URL_KEPT),
                 "{refused:?}"
@@ -2195,36 +2180,36 @@ mod settings_tests {
             assert_eq!(meta_in(base, "b").url.as_deref(), Some(SERVER_URL));
             settings.server_url = Some("https://AH.example.com/".to_string());
             settings.last_username = Some("admin".to_string());
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
             assert_eq!(meta_in(base, "b").url.as_deref(), Some(SERVER_URL));
             assert_eq!(meta_in(base, "b").last_username.as_deref(), Some("admin"));
         }
         // A sync workspace has no identity of its own (a migrated one sees the one of the
         // server workspace): its first source goes.
-        let _s = enter("s");
-        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let ctx = &opened(base, &keyring, "s");
+        let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         settings.sync_url = Some(SYNC_URL.to_string());
-        save_settings_in(base, &process, &settings).unwrap();
+        save_settings_in(ctx, &process, &settings).unwrap();
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(SYNC_URL));
     }
 
     #[test]
     fn login_binding_a_registration_keeps_its_url_for_the_sign_in_that_follows() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("settings-enrolled-url");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, None));
         make(base, "b", &meta(SyncMode::Server, Some(SERVER_URL)));
 
         // The launcher keeps no URL.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = keep_enrolled_url(base, SERVER_URL).unwrap_err();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
+        let refused = keep_enrolled_url(&launcher(base), SERVER_URL).unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         {
             // The registration of a workspace without a URL makes its URL the workspace's.
-            let _a = enter("a");
-            keep_enrolled_url(base, SERVER_URL).unwrap();
-            hold_identity("a");
+            let ctx = &opened(base, &keyring, "a");
+            keep_enrolled_url(ctx, SERVER_URL).unwrap();
+            hold_identity(&keyring, "a");
             assert_eq!(
                 meta_in(base, "a"),
                 Meta {
@@ -2234,18 +2219,18 @@ mod settings_tests {
             );
             // The sign-in after it saves as ever, under another spelling of that server too.
             let process = SeenPrefs::new();
-            let mut settings = load_settings_in(base, Some(&process)).unwrap();
+            let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.server_url = Some("https://AH.example.com:443/".to_string());
             settings.last_username = Some("admin".to_string());
-            save_settings_in(base, &process, &settings).unwrap();
+            save_settings_in(ctx, &process, &settings).unwrap();
             assert_eq!(meta_in(base, "a").url.as_deref(), Some(SERVER_URL));
             assert_eq!(meta_in(base, "a").last_username.as_deref(), Some("admin"));
         }
         // A workspace with a URL keeps it: as it is for a registration at that server, as an
         // error for one at another (the caller resets that identity).
-        let _b = enter("b");
-        keep_enrolled_url(base, "https://AH.example.com:443/").unwrap();
-        let refused = keep_enrolled_url(base, "https://other.example.com").unwrap_err();
+        let ctx = &opened(base, &keyring, "b");
+        keep_enrolled_url(ctx, "https://AH.example.com:443/").unwrap();
+        let refused = keep_enrolled_url(ctx, "https://other.example.com").unwrap_err();
         assert!(
             matches!(&refused, AppError::Validation(msg) if msg.as_str() == URL_TAKEN),
             "{refused:?}"
@@ -2268,8 +2253,8 @@ mod settings_tests {
         .unwrap();
         fs::write(base.join("connections.local.json"), LEGACY_CONNECTIONS).unwrap();
 
-        // No workspace on this thread: the launcher.
-        let settings = load_settings_in(base, None).unwrap();
+        // No workspace in this process: the launcher.
+        let settings = load_settings_in(&launcher(base), None).unwrap();
         assert_eq!(
             wire(&settings),
             wire(&Settings {
@@ -2280,11 +2265,11 @@ mod settings_tests {
         );
 
         assert!(matches!(
-            load_connections_in(base),
+            load_connections(&launcher(base)),
             Err(AppError::Validation(_))
         ));
         assert!(matches!(
-            save_connections_in(base, &connections(&["new"])),
+            save_connections(&launcher(base), &connections(&["new"])),
             Err(AppError::Validation(_))
         ));
         assert_eq!(
@@ -2307,13 +2292,13 @@ mod settings_tests {
             ("l", "connections.local.json", "mine"),
             ("s", "connections.json", "theirs"),
         ] {
-            let _ws = enter(id);
+            let ctx = &AppContext::of(base, id);
             assert!(
-                load_connections_in(base).unwrap().is_empty(),
+                load_connections(ctx).unwrap().is_empty(),
                 "{id} read the old connections"
             );
-            save_connections_in(base, &connections(&[saved])).unwrap();
-            assert_eq!(ids(&load_connections_in(base).unwrap()), [saved]);
+            save_connections(ctx, &connections(&[saved])).unwrap();
+            assert_eq!(ids(&load_connections(ctx).unwrap()), [saved]);
             assert_eq!(
                 names_in(&workspace(id).data_dir(base)),
                 [file, "workspace.json"]
@@ -2332,15 +2317,15 @@ mod settings_tests {
         let scratch = Scratch::new("settings-unreadable-store");
         let base = &scratch.0;
         make(base, "l", &meta(SyncMode::Local, None));
-        let _ws = enter("l");
+        let ctx = &AppContext::of(base, "l");
         let dir = workspace("l").data_dir(base);
         let broken = "[{\"id\": \"mine\", \"name\": ";
         fs::write(dir.join("connections.local.json"), broken).unwrap();
-        assert!(load_connections_in(base).is_err());
+        assert!(load_connections(ctx).is_err());
 
-        save_connections_in(base, &connections(&["new"])).unwrap();
+        save_connections(ctx, &connections(&["new"])).unwrap();
 
-        assert_eq!(ids(&load_connections_in(base).unwrap()), ["new"]);
+        assert_eq!(ids(&load_connections(ctx).unwrap()), ["new"]);
         let aside: Vec<String> = names_in(&dir)
             .into_iter()
             .filter(|n| n.starts_with("connections.local.json.unreadable-"))
@@ -2349,8 +2334,8 @@ mod settings_tests {
         assert_eq!(fs::read_to_string(dir.join(&aside[0])).unwrap(), broken);
 
         // A readable store is replaced, with no copy beside it.
-        save_connections_in(base, &connections(&["newer"])).unwrap();
-        assert_eq!(ids(&load_connections_in(base).unwrap()), ["newer"]);
+        save_connections(ctx, &connections(&["newer"])).unwrap();
+        assert_eq!(ids(&load_connections(ctx).unwrap()), ["newer"]);
         assert_eq!(names_in(&dir).len(), 3, "{:?}", names_in(&dir));
     }
 
@@ -2359,13 +2344,13 @@ mod settings_tests {
         let scratch = Scratch::new("settings-unreadable-cache");
         let base = &scratch.0;
         make(base, "s", &meta(SyncMode::Sync, Some(SYNC_URL)));
-        let _ws = enter("s");
+        let ctx = &AppContext::of(base, "s");
         let dir = workspace("s").data_dir(base);
         fs::write(dir.join("connections.json"), "not json").unwrap();
 
-        save_connections_in(base, &connections(&["theirs"])).unwrap();
+        save_connections(ctx, &connections(&["theirs"])).unwrap();
 
-        assert_eq!(ids(&load_connections_in(base).unwrap()), ["theirs"]);
+        assert_eq!(ids(&load_connections(ctx).unwrap()), ["theirs"]);
         assert_eq!(names_in(&dir), ["connections.json", "workspace.json"]);
     }
 
@@ -2374,7 +2359,7 @@ mod settings_tests {
         let scratch = Scratch::new("connections-newer");
         let base = &scratch.0;
         make(base, "l", &meta(SyncMode::Local, None));
-        let _ws = enter("l");
+        let ctx = &AppContext::of(base, "l");
         let path = workspace("l").data_dir(base).join("connections.local.json");
         let unknown_kind = json!({"id": "vnc", "name": "vnc", "kind": "vnc", "display": 1});
         let stored = json!([
@@ -2386,14 +2371,14 @@ mod settings_tests {
         fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
 
         // The entry this version does not read hides none of the others.
-        let mut loaded = load_connections_in(base).unwrap();
+        let mut loaded = load_connections(ctx).unwrap();
         assert_eq!(ids(&loaded), ["a", "b", "c"]);
 
         // a renamed, b deleted, c as it was, d new.
         loaded[0].name = "renamed".to_string();
         loaded.remove(1);
         loaded.extend(connections(&["d"]));
-        save_connections_in(base, &loaded).unwrap();
+        save_connections(ctx, &loaded).unwrap();
 
         let written: Vec<Value> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         let written_ids: Vec<&str> = written.iter().map(|e| e["id"].as_str().unwrap()).collect();
@@ -2401,7 +2386,7 @@ mod settings_tests {
         assert_eq!(written[0]["name"], "renamed");
         assert_eq!(written[0]["laterField"], json!({"x": 1}));
         assert_eq!(written[3], unknown_kind);
-        assert_eq!(ids(&load_connections_in(base).unwrap()), ["a", "c", "d"]);
+        assert_eq!(ids(&load_connections(ctx).unwrap()), ["a", "c", "d"]);
         assert_eq!(
             names_in(&workspace("l").data_dir(base)),
             ["connections.local.json", "workspace.json"],
@@ -2414,15 +2399,15 @@ mod settings_tests {
         let scratch = Scratch::new("settings-no-meta");
         let base = &scratch.0;
         fs::create_dir_all(workspace("a").data_dir(base)).unwrap();
-        let _a = enter("a");
+        let ctx = &AppContext::of(base, "a");
         let changed = Settings {
             language: Some("en".to_string()),
             ..Settings::default()
         };
 
-        assert!(load_settings_in(base, None).is_err());
-        assert!(save_settings_in(base, &SeenPrefs::new(), &changed).is_err());
-        assert!(load_connections_in(base).is_err());
+        assert!(load_settings_in(ctx, None).is_err());
+        assert!(save_settings_in(ctx, &SeenPrefs::new(), &changed).is_err());
+        assert!(load_connections(ctx).is_err());
         assert!(!base.join(PREFS_FILE).exists(), "a failed save wrote prefs");
     }
 
@@ -2432,18 +2417,18 @@ mod settings_tests {
         let base = scratch.0.clone();
         let held = PrefsLock::exclusive(&base).unwrap();
 
-        // No workspace on the spawned threads: the launcher, which has the prefs all the same.
+        // The launcher has the prefs without a workspace.
+        let ctx = launcher(&base);
         let reading = {
-            let base = base.clone();
-            thread::spawn(move || load_settings_in(&base, None).map(|_| ()))
+            let ctx = ctx.clone();
+            thread::spawn(move || load_settings_in(&ctx, None).map(|_| ()))
         };
         let saving = {
-            let base = base.clone();
             let changed = Settings {
                 language: Some("en".to_string()),
                 ..Settings::default()
             };
-            thread::spawn(move || save_settings_in(&base, &SeenPrefs::new(), &changed))
+            thread::spawn(move || save_settings_in(&ctx, &SeenPrefs::new(), &changed))
         };
         thread::sleep(Duration::from_millis(200));
         assert!(!reading.is_finished(), "read past the held lock");

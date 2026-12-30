@@ -11,10 +11,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::context::AppContext;
 use crate::error::AppError;
+use crate::keyring_store::SecretStore;
 use crate::models::{Connection, ConnectionKind, PasswordState};
 use crate::validation::required;
-use crate::workspace::{self, Workspace};
+use crate::workspace::Workspace;
 
 fn normalized(value: &Option<String>) -> String {
     value.as_deref().unwrap_or("").trim().to_string()
@@ -88,7 +90,7 @@ pub fn rdp_storage_key_required(connection: &Connection) -> Result<String, AppEr
 /// by all connections to the same target, user and domain. Only a migrated
 /// workspace (`legacy_keys`) has such an entry; a new one never reads or deletes
 /// it, as it belongs to the migrated ones. Callers take `workspace` from
-/// `workspace::current()`, which fails in the launcher: no RDP key there, never
+/// [`AppContext::workspace`], which fails in the launcher: no RDP key there, never
 /// one without a prefix.
 fn rdp_storage_keys(
     workspace: &Workspace,
@@ -129,30 +131,36 @@ fn targets_this_machine(connection: &Connection) -> bool {
 /// The password under the legacy key, read for no target on this machine:
 /// connections of different servers can name the same one, e.g. 127.0.0.1 and
 /// the same port, so such an entry may belong to any of them.
-fn legacy_password(connection: &Connection, legacy: &str) -> Result<Option<String>, AppError> {
+fn legacy_password(
+    secrets: &dyn SecretStore,
+    connection: &Connection,
+    legacy: &str,
+) -> Result<Option<String>, AppError> {
     if targets_this_machine(connection) {
         return Ok(None);
     }
-    crate::keyring_store::try_get(legacy)
+    secrets.try_get(legacy)
 }
 
-/// The stored RDP password of `connection` in the workspace of this process; `base` is
-/// the app data dir. A migrated workspace may find a key from before workspaces, which
-/// no index names, or take over the legacy entry: either way the key goes in its index
-/// ([`SECRETS_FILE`]), so the purge of the last migrated workspace deletes it. An index
-/// that does not load is an error, as on a save, and nothing is taken over then.
+/// The stored RDP password of `connection` in the workspace of this process. A migrated
+/// workspace may find a key from before workspaces, which no index names, or take over the
+/// legacy entry: either way the key goes in its index ([`SECRETS_FILE`]), so the purge of the
+/// last migrated workspace deletes it. An index that does not load is an error, as on a save,
+/// and nothing is taken over then.
 pub fn load_password_keyring(
-    base: &Path,
+    ctx: &AppContext,
     connection: &Connection,
 ) -> Result<Option<String>, AppError> {
-    use crate::keyring_store::{delete, set, try_get};
-
-    let workspace = workspace::current()?;
-    let Some((key, legacy)) = rdp_storage_keys(&workspace, connection) else {
+    let (workspace, secrets) = (ctx.workspace()?, ctx.secrets());
+    let Some((key, legacy)) = rdp_storage_keys(workspace, connection) else {
         return Ok(None);
     };
-    let name_key = || update_index(&workspace.data_dir(base), |keys| keys.insert(key.clone()));
-    if let Some(password) = try_get(&key)? {
+    let name_key = || {
+        update_index(&workspace.data_dir(ctx.base()), |keys| {
+            keys.insert(key.clone())
+        })
+    };
+    if let Some(password) = secrets.try_get(&key)? {
         // A workspace made after the migration names each of its keys on the save.
         if workspace.legacy_keys {
             name_key()?;
@@ -164,29 +172,27 @@ pub fn load_password_keyring(
     };
     // The first connection that loads a legacy entry takes it over, so it stops
     // answering for the other connections to the same target.
-    let Some(password) = legacy_password(connection, &legacy)? else {
+    let Some(password) = legacy_password(&**secrets, connection, &legacy)? else {
         return Ok(None);
     };
     // The name goes in first, as on a save.
     name_key()?;
-    set(&key, &password)?;
-    delete(&legacy)?;
+    secrets.set(&key, &password)?;
+    secrets.delete(&legacy)?;
     Ok(Some(password))
 }
 
 /// Whether a password is stored for the connection, under its key or the legacy
 /// one. Reads only: the legacy entry moves when it is loaded.
-fn password_stored_keyring(connection: &Connection) -> Result<bool, AppError> {
-    use crate::keyring_store::try_get;
-
-    let Some((key, legacy)) = rdp_storage_keys(&workspace::current()?, connection) else {
+fn password_stored_keyring(ctx: &AppContext, connection: &Connection) -> Result<bool, AppError> {
+    let Some((key, legacy)) = rdp_storage_keys(ctx.workspace()?, connection) else {
         return Ok(false);
     };
-    if try_get(&key)?.is_some() {
+    if ctx.secrets().try_get(&key)?.is_some() {
         return Ok(true);
     }
     match legacy {
-        Some(legacy) => Ok(legacy_password(connection, &legacy)?.is_some()),
+        Some(legacy) => Ok(legacy_password(&**ctx.secrets(), connection, &legacy)?.is_some()),
         None => Ok(false),
     }
 }
@@ -348,37 +354,36 @@ fn update_index(
     Ok(())
 }
 
-/// Store the password under the connection's key in the workspace of this process;
-/// `base` is the app data dir.
+/// Store the password under the connection's key in the workspace of this process.
 pub fn save_password_keyring(
-    base: &Path,
+    ctx: &AppContext,
     connection: &Connection,
     password: &str,
 ) -> Result<(), AppError> {
-    let workspace = workspace::current()?;
+    let workspace = ctx.workspace()?;
     let key = format!(
         "{}{}",
         workspace.keyring_prefix(),
         rdp_storage_key_required(connection)?
     );
     // The name goes in first: a key the index does not name would outlive its workspace.
-    update_index(&workspace.data_dir(base), |keys| keys.insert(key.clone()))?;
-    crate::keyring_store::set(&key, password)
+    update_index(&workspace.data_dir(ctx.base()), |keys| {
+        keys.insert(key.clone())
+    })?;
+    ctx.secrets().set(&key, password)
 }
 
-pub fn delete_password_keyring(base: &Path, connection: &Connection) -> Result<(), AppError> {
-    use crate::keyring_store::delete;
-
-    let workspace = workspace::current()?;
-    let Some((key, legacy)) = rdp_storage_keys(&workspace, connection) else {
+pub fn delete_password_keyring(ctx: &AppContext, connection: &Connection) -> Result<(), AppError> {
+    let (workspace, secrets) = (ctx.workspace()?, ctx.secrets());
+    let Some((key, legacy)) = rdp_storage_keys(workspace, connection) else {
         return Ok(());
     };
-    delete(&key)?;
+    secrets.delete(&key)?;
     if let Some(legacy) = legacy {
-        delete(&legacy)?;
+        secrets.delete(&legacy)?;
     }
     // The name goes last: while the key may still be there, the index names it.
-    update_index(&workspace.data_dir(base), |keys| keys.remove(&key))
+    update_index(&workspace.data_dir(ctx.base()), |keys| keys.remove(&key))
 }
 
 /// How long the `TERMSRV/…` entry of a start of mstsc holds the stored password (R-0431).
@@ -1388,11 +1393,11 @@ impl TermsrvStore for WindowsTermsrv<'_> {
 
 /// Starts mstsc through `launch` for the address `host:port` that the `.rdp` file of
 /// `connection` names, as [`termsrv_plan`] says, unless another connection holds a name the start
-/// needs ([`hold_termsrv`] in the app data dir `base`); `password` is the one stored for the
-/// connection (R-0431).
+/// needs ([`hold_termsrv`], for all workspaces of the device); `password` is the one stored for
+/// the connection (R-0431).
 #[cfg(target_os = "windows")]
 pub fn start_mstsc(
-    base: &Path,
+    ctx: &AppContext,
     host: &str,
     port: u16,
     connection: &Connection,
@@ -1413,10 +1418,10 @@ pub fn start_mstsc(
     };
     let steps = termsrv_plan(host, port, loopback, entry, password.is_some());
     let holder = TermsrvHolder {
-        workspace: workspace::current()?.id.to_string(),
+        workspace: ctx.workspace()?.id.to_string(),
         connection: connection.id.clone(),
     };
-    let hold = hold_termsrv(base, (host, port), &steps, &holder, unix_millis())?;
+    let hold = hold_termsrv(ctx.base(), (host, port), &steps, &holder, unix_millis())?;
     let mut store = WindowsTermsrv {
         username,
         password: password.unwrap_or_default(),
@@ -1428,30 +1433,30 @@ pub fn start_mstsc(
 /// Whether a migrated workspace holds the password of a version before R-0431 for the
 /// connection as listed: a generic entry without the marker ([`readable_legacy_termsrv`]).
 #[cfg(target_os = "windows")]
-fn legacy_termsrv_stored(connection: &Connection) -> Result<bool, AppError> {
-    match readable_legacy_termsrv(&workspace::current()?, connection) {
+fn legacy_termsrv_stored(ctx: &AppContext, connection: &Connection) -> Result<bool, AppError> {
+    match readable_legacy_termsrv(ctx.workspace()?, connection) {
         Some(target) => Ok(windows_termsrv_entry(&target)? == TermsrvEntry::Foreign),
         None => Ok(false),
     }
 }
 
 /// The stored RDP password of `connection` (the connection as listed) for a start of mstsc;
-/// `base` is the app data dir, `via_tunnel` whether the start goes through a tunnel of the
-/// connection. While the app namespace holds none, a migrated workspace takes over the password of
-/// a version before R-0431 for the user of the connection, and not for a connection with a tunnel
+/// `via_tunnel` says whether the start goes through a tunnel of the connection. While the app
+/// namespace holds none, a migrated workspace takes over the password of a version before R-0431
+/// for the user of the connection, and not for a connection with a tunnel
 /// ([`legacy_termsrv_takeover`]): stored under the key and in the index as
 /// [`save_password_keyring`] stores it, then the entry from before goes if it still holds no
 /// marker and that user, and the start writes its own for the start only (T40). If storing fails,
 /// the start fails and the entry from before stays; if only deleting it fails, the start goes on.
 #[cfg(target_os = "windows")]
 pub fn load_password_for_mstsc(
-    base: &Path,
+    ctx: &AppContext,
     connection: &Connection,
     via_tunnel: bool,
 ) -> Result<Option<String>, AppError> {
-    let workspace = workspace::current()?;
-    let stored = load_password_keyring(base, connection)?;
-    let Some(target) = readable_legacy_termsrv(&workspace, connection) else {
+    let workspace = ctx.workspace()?;
+    let stored = load_password_keyring(ctx, connection)?;
+    let Some(target) = readable_legacy_termsrv(workspace, connection) else {
         return Ok(stored);
     };
     let user = rdp_windows_username(connection)?;
@@ -1485,7 +1490,7 @@ pub fn load_password_for_mstsc(
         }
         _ => return Ok(stored),
     };
-    save_password_keyring(base, connection, &password)?;
+    save_password_keyring(ctx, connection, &password)?;
     // The password is the app's now; an entry that stays serves the start just the same.
     if let Err(e) = windows_remove_legacy_termsrv(&target, &user) {
         log::warn!("{target} from before R-0431 stays: {e}");
@@ -1506,7 +1511,10 @@ fn windows_remove_legacy_termsrv(target: &str, user: &str) -> Result<(), AppErro
     Ok(())
 }
 
-pub fn password_state(connection: &Connection) -> Result<PasswordState, AppError> {
+pub fn password_state(
+    ctx: &AppContext,
+    connection: &Connection,
+) -> Result<PasswordState, AppError> {
     if connection.kind != ConnectionKind::Rdp {
         return Ok(PasswordState {
             stored: false,
@@ -1517,7 +1525,8 @@ pub fn password_state(connection: &Connection) -> Result<PasswordState, AppError
     #[cfg(target_os = "windows")]
     {
         Ok(PasswordState {
-            stored: password_stored_keyring(connection)? || legacy_termsrv_stored(connection)?,
+            stored: password_stored_keyring(ctx, connection)?
+                || legacy_termsrv_stored(ctx, connection)?,
             can_store: true,
         })
     }
@@ -1525,13 +1534,14 @@ pub fn password_state(connection: &Connection) -> Result<PasswordState, AppError
     #[cfg(unix)]
     {
         Ok(PasswordState {
-            stored: password_stored_keyring(connection)?,
+            stored: password_stored_keyring(ctx, connection)?,
             can_store: true,
         })
     }
 
     #[cfg(not(any(target_os = "windows", unix)))]
     {
+        let _ = ctx;
         return Ok(PasswordState {
             stored: false,
             can_store: false,
@@ -1539,36 +1549,39 @@ pub fn password_state(connection: &Connection) -> Result<PasswordState, AppError
     }
 }
 
-/// Store the RDP password of `connection`; `base` is the app data dir, where the
-/// index of the workspace's keys lies. On Windows, too, it goes to the keyring of the
+/// Store the RDP password of `connection`. On Windows, too, it goes to the keyring of the
 /// app, never to a `TERMSRV/…` entry, which only a start writes (R-0431).
-pub fn save_password(base: &Path, connection: &Connection, password: &str) -> Result<(), AppError> {
+pub fn save_password(
+    ctx: &AppContext,
+    connection: &Connection,
+    password: &str,
+) -> Result<(), AppError> {
     if connection.kind != ConnectionKind::Rdp {
         return Ok(());
     }
 
     #[cfg(any(target_os = "windows", unix))]
     {
-        save_password_keyring(base, connection, password)
+        save_password_keyring(ctx, connection, password)
     }
 
     #[cfg(not(any(target_os = "windows", unix)))]
     {
-        let _ = (base, password);
+        let _ = (ctx, password);
         return Ok(());
     }
 }
 
-/// Delete the RDP password of `connection`; `base` as for [`save_password`].
-pub fn delete_password(base: &Path, connection: &Connection) -> Result<(), AppError> {
+/// Delete the RDP password of `connection`.
+pub fn delete_password(ctx: &AppContext, connection: &Connection) -> Result<(), AppError> {
     if connection.kind != ConnectionKind::Rdp {
         return Ok(());
     }
 
     #[cfg(target_os = "windows")]
     {
-        delete_password_keyring(base, connection)?;
-        match legacy_termsrv(&workspace::current()?, connection) {
+        delete_password_keyring(ctx, connection)?;
+        match legacy_termsrv(ctx.workspace()?, connection) {
             Some(target) => windows_delete_credential(&target),
             None => Ok(()),
         }
@@ -1576,12 +1589,12 @@ pub fn delete_password(base: &Path, connection: &Connection) -> Result<(), AppEr
 
     #[cfg(unix)]
     {
-        delete_password_keyring(base, connection)
+        delete_password_keyring(ctx, connection)
     }
 
     #[cfg(not(any(target_os = "windows", unix)))]
     {
-        let _ = base;
+        let _ = ctx;
         return Ok(());
     }
 }
@@ -1592,8 +1605,9 @@ mod tests {
 
     use super::TermsrvEntry::{Foreign, Missing, Own};
     use super::*;
+    use crate::keyring_store::MemoryKeyring;
     use crate::models::ConnectionKind;
-    use crate::workspace::{self, Workspace, WorkspaceId};
+    use crate::workspace::WorkspaceId;
 
     /// An app data dir of its own for one test case under the system temp dir, gone with the
     /// guard.
@@ -1772,135 +1786,132 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_stored_password_belongs_to_one_connection() {
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("one-connection");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         let a = rdp_with_id("a");
         let b = rdp_with_id("b");
-        save_password(&base.0, &a, "secret-a").unwrap();
-        assert!(password_state(&a).unwrap().stored);
-        assert!(!password_state(&b).unwrap().stored);
+        save_password(ctx, &a, "secret-a").unwrap();
+        assert!(password_state(ctx, &a).unwrap().stored);
+        assert!(!password_state(ctx, &b).unwrap().stored);
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("secret-a")
         );
-        assert_eq!(load_password_keyring(&base.0, &b).unwrap(), None);
+        assert_eq!(load_password_keyring(ctx, &b).unwrap(), None);
     }
 
     #[cfg(unix)]
     #[test]
     fn a_legacy_password_goes_to_the_first_connection_that_loads_it() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("first-load");
-        let _standard = workspace::enter(standard());
-        set(LEGACY_KEY, "old").unwrap();
+        let ctx = &serving(&base.0, standard(), &keyring);
+        keyring.set(LEGACY_KEY, "old").unwrap();
         let a = rdp_with_id("a");
         let b = rdp_with_id("b");
 
         // The state finds the legacy entry for both and leaves it where it is.
-        assert!(password_state(&a).unwrap().stored);
-        assert!(password_state(&b).unwrap().stored);
-        assert_eq!(try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
+        assert!(password_state(ctx, &a).unwrap().stored);
+        assert!(password_state(ctx, &b).unwrap().stored);
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
 
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("old")
         );
         assert_eq!(
-            try_get("rdp|a|host.com|3390|admin|corp")
+            keyring
+                .try_get("rdp|a|host.com|3390|admin|corp")
                 .unwrap()
                 .as_deref(),
             Some("old")
         );
-        assert_eq!(try_get(LEGACY_KEY).unwrap(), None);
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap(), None);
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("old")
         );
 
-        assert!(!password_state(&b).unwrap().stored);
-        assert_eq!(load_password_keyring(&base.0, &b).unwrap(), None);
+        assert!(!password_state(ctx, &b).unwrap().stored);
+        assert_eq!(load_password_keyring(ctx, &b).unwrap(), None);
     }
 
     #[cfg(unix)]
     #[test]
     fn the_connection_key_wins_over_a_legacy_entry() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("key-wins");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         let a = rdp_with_id("a");
-        save_password(&base.0, &a, "new").unwrap();
-        set(LEGACY_KEY, "old").unwrap();
+        save_password(ctx, &a, "new").unwrap();
+        keyring.set(LEGACY_KEY, "old").unwrap();
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("new")
         );
-        assert_eq!(try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
     }
 
     #[cfg(unix)]
     #[test]
     fn saving_writes_only_the_connection_key() {
-        use crate::keyring_store::try_get;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("save-key-only");
-        let _standard = workspace::enter(standard());
-        save_password(&base.0, &rdp_with_id("a"), "secret").unwrap();
+        let ctx = &serving(&base.0, standard(), &keyring);
+        save_password(ctx, &rdp_with_id("a"), "secret").unwrap();
         assert_eq!(
-            try_get("rdp|a|host.com|3390|admin|corp")
+            keyring
+                .try_get("rdp|a|host.com|3390|admin|corp")
                 .unwrap()
                 .as_deref(),
             Some("secret")
         );
-        assert_eq!(try_get(LEGACY_KEY).unwrap(), None);
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap(), None);
     }
 
     #[cfg(unix)]
     #[test]
     fn deleting_removes_the_connection_key_and_the_legacy_entry() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("delete-both");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         let a = rdp_with_id("a");
-        save_password(&base.0, &a, "new").unwrap();
-        set(LEGACY_KEY, "old").unwrap();
-        delete_password(&base.0, &a).unwrap();
-        assert_eq!(try_get("rdp|a|host.com|3390|admin|corp").unwrap(), None);
-        assert_eq!(try_get(LEGACY_KEY).unwrap(), None);
-        assert!(!password_state(&a).unwrap().stored);
+        save_password(ctx, &a, "new").unwrap();
+        keyring.set(LEGACY_KEY, "old").unwrap();
+        delete_password(ctx, &a).unwrap();
+        assert_eq!(
+            keyring.try_get("rdp|a|host.com|3390|admin|corp").unwrap(),
+            None
+        );
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap(), None);
+        assert!(!password_state(ctx, &a).unwrap().stored);
     }
 
     #[cfg(unix)]
     #[test]
     fn a_connection_without_a_key_stores_and_takes_over_nothing() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("no-key");
-        let _standard = workspace::enter(standard());
-        set(LEGACY_KEY, "old").unwrap();
+        let ctx = &serving(&base.0, standard(), &keyring);
+        keyring.set(LEGACY_KEY, "old").unwrap();
         for id in ["", "a|b"] {
             let c = rdp_with_id(id);
-            assert!(!password_state(&c).unwrap().stored, "{id:?}");
-            assert_eq!(load_password_keyring(&base.0, &c).unwrap(), None, "{id:?}");
+            assert!(!password_state(ctx, &c).unwrap().stored, "{id:?}");
+            assert_eq!(load_password_keyring(ctx, &c).unwrap(), None, "{id:?}");
             assert!(
-                matches!(
-                    save_password(&base.0, &c, "x"),
-                    Err(AppError::Validation(_))
-                ),
+                matches!(save_password(ctx, &c, "x"), Err(AppError::Validation(_))),
                 "{id:?}"
             );
-            delete_password(&base.0, &c).unwrap();
+            delete_password(ctx, &c).unwrap();
         }
         for key in [
             "rdp||host.com|3390|admin|corp",
             "rdp|a|b|host.com|3390|admin|corp",
         ] {
-            assert_eq!(try_get(key).unwrap(), None, "{key}");
+            assert_eq!(keyring.try_get(key).unwrap(), None, "{key}");
         }
-        assert_eq!(try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
     }
 
     /// Hosts that name this machine.
@@ -1943,38 +1954,44 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn no_connection_takes_over_a_legacy_entry_for_this_machine() {
-        use crate::keyring_store::{delete, set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("this-machine");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         for &host in THIS_MACHINE {
             let (c, key, legacy) = rdp_to(host);
-            set(&legacy, "old").unwrap();
-            assert!(!password_state(&c).unwrap().stored, "{host}");
-            assert_eq!(load_password_keyring(&base.0, &c).unwrap(), None, "{host}");
-            assert_eq!(try_get(&key).unwrap(), None, "{host}");
-            assert_eq!(try_get(&legacy).unwrap().as_deref(), Some("old"), "{host}");
+            keyring.set(&legacy, "old").unwrap();
+            assert!(!password_state(ctx, &c).unwrap().stored, "{host}");
+            assert_eq!(load_password_keyring(ctx, &c).unwrap(), None, "{host}");
+            assert_eq!(keyring.try_get(&key).unwrap(), None, "{host}");
+            assert_eq!(
+                keyring.try_get(&legacy).unwrap().as_deref(),
+                Some("old"),
+                "{host}"
+            );
 
             // The connection's own key still works for such a target.
-            save_password(&base.0, &c, "new").unwrap();
-            assert!(password_state(&c).unwrap().stored, "{host}");
+            save_password(ctx, &c, "new").unwrap();
+            assert!(password_state(ctx, &c).unwrap().stored, "{host}");
             assert_eq!(
-                load_password_keyring(&base.0, &c).unwrap().as_deref(),
+                load_password_keyring(ctx, &c).unwrap().as_deref(),
                 Some("new"),
                 "{host}"
             );
-            assert_eq!(try_get(&legacy).unwrap().as_deref(), Some("old"), "{host}");
-            delete(&key).unwrap();
+            assert_eq!(
+                keyring.try_get(&legacy).unwrap().as_deref(),
+                Some("old"),
+                "{host}"
+            );
+            keyring.delete(&key).unwrap();
         }
     }
 
     #[cfg(unix)]
     #[test]
     fn a_legacy_entry_for_another_host_is_still_taken_over() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("other-host");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         for host in [
             "192.0.2.10",
             "2001:db8::1",
@@ -1983,30 +2000,33 @@ mod tests {
             "notlocalhost",
         ] {
             let (c, key, legacy) = rdp_to(host);
-            set(&legacy, "old").unwrap();
-            assert!(password_state(&c).unwrap().stored, "{host}");
+            keyring.set(&legacy, "old").unwrap();
+            assert!(password_state(ctx, &c).unwrap().stored, "{host}");
             assert_eq!(
-                load_password_keyring(&base.0, &c).unwrap().as_deref(),
+                load_password_keyring(ctx, &c).unwrap().as_deref(),
                 Some("old"),
                 "{host}"
             );
-            assert_eq!(try_get(&key).unwrap().as_deref(), Some("old"), "{host}");
-            assert_eq!(try_get(&legacy).unwrap(), None, "{host}");
+            assert_eq!(
+                keyring.try_get(&key).unwrap().as_deref(),
+                Some("old"),
+                "{host}"
+            );
+            assert_eq!(keyring.try_get(&legacy).unwrap(), None, "{host}");
         }
     }
 
     #[cfg(unix)]
     #[test]
     fn deleting_removes_a_legacy_entry_for_this_machine() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("delete-this-machine");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         for &host in THIS_MACHINE {
             let (c, _, legacy) = rdp_to(host);
-            set(&legacy, "old").unwrap();
-            delete_password(&base.0, &c).unwrap();
-            assert_eq!(try_get(&legacy).unwrap(), None, "{host}");
+            keyring.set(&legacy, "old").unwrap();
+            delete_password(ctx, &c).unwrap();
+            assert_eq!(keyring.try_get(&legacy).unwrap(), None, "{host}");
         }
     }
 
@@ -2023,11 +2043,18 @@ mod tests {
 
     /// A workspace created after the migration: its keys carry its id.
     fn created(id: &str) -> Workspace {
-        Workspace {
-            id: WorkspaceId::parse(id).unwrap(),
-            name: id.to_string(),
-            legacy_keys: false,
-        }
+        Workspace::for_test(id)
+    }
+
+    /// The process of `workspace` in `base` with the keyring `keyring`.
+    fn serving(base: &Path, workspace: Workspace, keyring: &MemoryKeyring) -> AppContext {
+        AppContext::with_secrets(base, Some(workspace), keyring.clone())
+    }
+
+    /// The launcher in `base` with the keyring `keyring`.
+    #[cfg(unix)]
+    fn launcher(base: &Path, keyring: &MemoryKeyring) -> AppContext {
+        AppContext::with_secrets(base, None, keyring.clone())
     }
 
     /// The key of the connection `a` in the migrated workspace, as desktop-hardening stored it.
@@ -2037,53 +2064,63 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn workspace_keys_standard_keeps_its_keys_and_takes_over_a_legacy_entry() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-standard");
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         let a = rdp_with_id("a");
 
-        set(LEGACY_KEY, "old").unwrap();
-        assert!(password_state(&a).unwrap().stored);
+        keyring.set(LEGACY_KEY, "old").unwrap();
+        assert!(password_state(ctx, &a).unwrap().stored);
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("old")
         );
-        assert_eq!(try_get(STANDARD_KEY).unwrap().as_deref(), Some("old"));
-        assert_eq!(try_get(LEGACY_KEY).unwrap(), None);
+        assert_eq!(
+            keyring.try_get(STANDARD_KEY).unwrap().as_deref(),
+            Some("old")
+        );
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap(), None);
 
-        save_password(&base.0, &a, "new").unwrap();
-        assert_eq!(try_get(STANDARD_KEY).unwrap().as_deref(), Some("new"));
+        save_password(ctx, &a, "new").unwrap();
+        assert_eq!(
+            keyring.try_get(STANDARD_KEY).unwrap().as_deref(),
+            Some("new")
+        );
     }
 
     #[cfg(unix)]
     #[test]
     fn workspace_keys_two_new_workspaces_keep_their_rdp_passwords_apart() {
-        use crate::keyring_store::try_get;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-two");
         let a = rdp_with_id("a");
         let first = created("w-0a1b2c3d");
         let first_key = format!("{}{STANDARD_KEY}", first.keyring_prefix());
         {
-            let _first = workspace::enter(first);
-            save_password(&base.0, &a, "first").unwrap();
-            assert!(password_state(&a).unwrap().stored);
+            let ctx = &serving(&base.0, first, &keyring);
+            save_password(ctx, &a, "first").unwrap();
+            assert!(password_state(ctx, &a).unwrap().stored);
         }
-        assert_eq!(try_get(&first_key).unwrap().as_deref(), Some("first"));
-        assert_eq!(try_get(STANDARD_KEY).unwrap(), None);
+        assert_eq!(
+            keyring.try_get(&first_key).unwrap().as_deref(),
+            Some("first")
+        );
+        assert_eq!(keyring.try_get(STANDARD_KEY).unwrap(), None);
 
         // The same connection id in another workspace, e.g. the same server twice.
-        let _second = workspace::enter(created("w-4e5f6a7b"));
-        assert!(!password_state(&a).unwrap().stored);
-        assert_eq!(load_password_keyring(&base.0, &a).unwrap(), None);
-        save_password(&base.0, &a, "second").unwrap();
+        let ctx = &serving(&base.0, created("w-4e5f6a7b"), &keyring);
+        assert!(!password_state(ctx, &a).unwrap().stored);
+        assert_eq!(load_password_keyring(ctx, &a).unwrap(), None);
+        save_password(ctx, &a, "second").unwrap();
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("second")
         );
-        delete_password(&base.0, &a).unwrap();
-        assert_eq!(try_get(&first_key).unwrap().as_deref(), Some("first"));
+        delete_password(ctx, &a).unwrap();
+        assert_eq!(
+            keyring.try_get(&first_key).unwrap().as_deref(),
+            Some("first")
+        );
     }
 
     // A new workspace has no entries from before workspaces: those of the migrated workspaces
@@ -2091,40 +2128,44 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn workspace_keys_a_new_workspace_reads_and_deletes_no_key_of_the_migrated_ones() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-no-legacy");
-        set(LEGACY_KEY, "old").unwrap();
-        set(STANDARD_KEY, "standard").unwrap();
-        let _entered = workspace::enter(created("w-0a1b2c3d"));
+        keyring.set(LEGACY_KEY, "old").unwrap();
+        keyring.set(STANDARD_KEY, "standard").unwrap();
+        let ctx = &serving(&base.0, created("w-0a1b2c3d"), &keyring);
         let a = rdp_with_id("a");
 
-        assert!(!password_state(&a).unwrap().stored);
-        assert_eq!(load_password_keyring(&base.0, &a).unwrap(), None);
-        delete_password(&base.0, &a).unwrap();
+        assert!(!password_state(ctx, &a).unwrap().stored);
+        assert_eq!(load_password_keyring(ctx, &a).unwrap(), None);
+        delete_password(ctx, &a).unwrap();
 
-        assert_eq!(try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
-        assert_eq!(try_get(STANDARD_KEY).unwrap().as_deref(), Some("standard"));
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
+        assert_eq!(
+            keyring.try_get(STANDARD_KEY).unwrap().as_deref(),
+            Some("standard")
+        );
     }
 
     #[cfg(unix)]
     #[test]
     fn workspace_keys_the_launcher_reads_and_writes_no_rdp_password() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-launcher");
-        set(LEGACY_KEY, "old").unwrap();
-        set(STANDARD_KEY, "standard").unwrap();
+        keyring.set(LEGACY_KEY, "old").unwrap();
+        keyring.set(STANDARD_KEY, "standard").unwrap();
         let a = rdp_with_id("a");
 
-        assert!(password_state(&a).is_err());
-        assert!(load_password_keyring(&base.0, &a).is_err());
-        assert!(save_password(&base.0, &a, "new").is_err());
-        assert!(delete_password(&base.0, &a).is_err());
+        assert!(password_state(&launcher(&base.0, &keyring), &a).is_err());
+        assert!(load_password_keyring(&launcher(&base.0, &keyring), &a).is_err());
+        assert!(save_password(&launcher(&base.0, &keyring), &a, "new").is_err());
+        assert!(delete_password(&launcher(&base.0, &keyring), &a).is_err());
 
         // Nothing fell back to the keys without a prefix.
-        assert_eq!(try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
-        assert_eq!(try_get(STANDARD_KEY).unwrap().as_deref(), Some("standard"));
+        assert_eq!(keyring.try_get(LEGACY_KEY).unwrap().as_deref(), Some("old"));
+        assert_eq!(
+            keyring.try_get(STANDARD_KEY).unwrap().as_deref(),
+            Some("standard")
+        );
     }
 
     /// The index of the RDP keys in the data dir of `workspace` under the app data dir `base`.
@@ -2140,19 +2181,19 @@ mod tests {
     #[test]
     fn workspace_keys_the_index_lists_each_saved_key_until_it_is_deleted() {
         use std::os::unix::fs::PermissionsExt;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-index");
         let workspace = created("w-0a1b2c3d");
         let prefix = workspace.keyring_prefix();
         let index = index_path(&base.0, &workspace);
-        let _entered = workspace::enter(workspace);
+        let ctx = &serving(&base.0, workspace, &keyring);
         let (a, b) = (rdp_with_id("a"), rdp_with_id("b"));
         let key_a = format!("{prefix}{STANDARD_KEY}");
         let key_b = format!("{prefix}rdp|b|host.com|3390|admin|corp");
 
-        save_password(&base.0, &b, "secret-b").unwrap();
-        save_password(&base.0, &a, "secret-a").unwrap();
-        save_password(&base.0, &a, "secret-a again").unwrap();
+        save_password(ctx, &b, "secret-b").unwrap();
+        save_password(ctx, &a, "secret-a").unwrap();
+        save_password(ctx, &a, "secret-a again").unwrap();
 
         assert_eq!(
             index_of(&index),
@@ -2167,17 +2208,17 @@ mod tests {
             .collect();
         assert_eq!(names, ["secrets.json"], "no temp file left");
 
-        delete_password(&base.0, &a).unwrap();
+        delete_password(ctx, &a).unwrap();
         assert_eq!(index_of(&index), serde_json::json!({ "keys": [key_b] }));
-        delete_password(&base.0, &a).unwrap();
-        delete_password(&base.0, &b).unwrap();
+        delete_password(ctx, &a).unwrap();
+        delete_password(ctx, &b).unwrap();
         assert_eq!(index_of(&index), serde_json::json!({ "keys": [] }));
     }
 
     #[cfg(unix)]
     #[test]
     fn workspace_keys_each_workspace_keeps_its_own_index() {
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-index-own");
         let a = rdp_with_id("a");
         let created = created("w-0a1b2c3d");
@@ -2185,11 +2226,11 @@ mod tests {
         let created_index = index_path(&base.0, &created);
         let standard_index = index_path(&base.0, &standard());
         {
-            let _standard = workspace::enter(standard());
-            save_password(&base.0, &a, "standard").unwrap();
+            let ctx = &serving(&base.0, standard(), &keyring);
+            save_password(ctx, &a, "standard").unwrap();
         }
-        let _created = workspace::enter(created);
-        save_password(&base.0, &a, "created").unwrap();
+        let ctx = &serving(&base.0, created, &keyring);
+        save_password(ctx, &a, "created").unwrap();
 
         assert_eq!(
             index_of(&standard_index),
@@ -2210,10 +2251,10 @@ mod tests {
         let workspace = created("w-0a1b2c3d");
         let key = format!("{}{STANDARD_KEY}", workspace.keyring_prefix());
         let index = index_path(&base.0, &workspace);
-        let _entered = workspace::enter(workspace);
+        let ctx = &AppContext::for_test(&base.0, Some(workspace));
 
-        // Without a keyring guard every write fails, as a locked keyring would.
-        assert!(save_password(&base.0, &rdp_with_id("a"), "secret").is_err());
+        // Without a keyring every write fails, as a locked one would.
+        assert!(save_password(ctx, &rdp_with_id("a"), "secret").is_err());
 
         assert_eq!(index_of(&index), serde_json::json!({ "keys": [key] }));
     }
@@ -2221,33 +2262,32 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn workspace_keys_a_broken_index_stores_no_password() {
-        use crate::keyring_store::try_get;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-index-broken");
         let workspace = created("w-0a1b2c3d");
         let key = format!("{}{STANDARD_KEY}", workspace.keyring_prefix());
         let index = index_path(&base.0, &workspace);
         std::fs::create_dir_all(index.parent().unwrap()).unwrap();
         std::fs::write(&index, "{not json").unwrap();
-        let _entered = workspace::enter(workspace);
+        let ctx = &serving(&base.0, workspace, &keyring);
 
-        assert!(save_password(&base.0, &rdp_with_id("a"), "secret").is_err());
+        assert!(save_password(ctx, &rdp_with_id("a"), "secret").is_err());
 
-        assert_eq!(try_get(&key).unwrap(), None);
+        assert_eq!(keyring.try_get(&key).unwrap(), None);
         assert_eq!(std::fs::read_to_string(&index).unwrap(), "{not json");
     }
 
     #[cfg(unix)]
     #[test]
     fn workspace_keys_neither_the_launcher_nor_a_delete_without_a_key_writes_an_index() {
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-index-none");
         let a = rdp_with_id("a");
 
-        assert!(save_password(&base.0, &a, "secret").is_err());
-        assert!(delete_password(&base.0, &a).is_err());
-        let _entered = workspace::enter(created("w-0a1b2c3d"));
-        delete_password(&base.0, &a).unwrap();
+        assert!(save_password(&launcher(&base.0, &keyring), &a, "secret").is_err());
+        assert!(delete_password(&launcher(&base.0, &keyring), &a).is_err());
+        let ctx = &serving(&base.0, created("w-0a1b2c3d"), &keyring);
+        delete_password(ctx, &a).unwrap();
 
         assert_eq!(std::fs::read_dir(&base.0).unwrap().count(), 0);
     }
@@ -2256,45 +2296,46 @@ mod tests {
     // loads it, so the purge of the last migrated workspace deletes it (T37).
     #[test]
     fn workspace_keys_a_migrated_workspace_names_each_key_from_before_workspaces_it_loads() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-index-load");
         let index = index_path(&base.0, &standard());
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         let (a, b, c) = (rdp_with_id("a"), rdp_with_id("b"), rdp_with_id("c"));
         let key_a = "rdp|a|host.com|3390|admin|corp";
         let key_b = "rdp|b|host.com|3390|admin|corp";
         // Stored before connection ids, and with them before workspaces.
-        set("rdp|host.com|3390|admin|corp", "old").unwrap();
-        set(key_b, "b").unwrap();
+        keyring.set("rdp|host.com|3390|admin|corp", "old").unwrap();
+        keyring.set(key_b, "b").unwrap();
 
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("old")
         );
         assert_eq!(index_of(&index), serde_json::json!({ "keys": [key_a] }));
         assert_eq!(
-            load_password_keyring(&base.0, &b).unwrap().as_deref(),
+            load_password_keyring(ctx, &b).unwrap().as_deref(),
             Some("b")
         );
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("old")
         );
-        assert_eq!(load_password_keyring(&base.0, &c).unwrap(), None);
+        assert_eq!(load_password_keyring(ctx, &c).unwrap(), None);
         assert_eq!(
             index_of(&index),
             serde_json::json!({ "keys": [key_a, key_b] })
         );
-        assert_eq!(try_get(key_a).unwrap().as_deref(), Some("old"));
+        assert_eq!(keyring.try_get(key_a).unwrap().as_deref(), Some("old"));
 
         // A workspace made after the migration names its keys on the save, not on a load.
         let created = created("w-0a1b2c3d");
         let created_index = index_path(&base.0, &created);
-        set(&format!("{}{key_a}", created.keyring_prefix()), "created").unwrap();
-        let _created = workspace::enter(created);
+        keyring
+            .set(&format!("{}{key_a}", created.keyring_prefix()), "created")
+            .unwrap();
+        let ctx = &serving(&base.0, created, &keyring);
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("created")
         );
         assert!(!created_index.exists());
@@ -2303,20 +2344,22 @@ mod tests {
     // Taken over, the key would stand in no index: the entry from before stays where it is.
     #[test]
     fn workspace_keys_a_broken_index_takes_over_no_key_from_before_workspaces() {
-        use crate::keyring_store::{set, try_get};
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("ws-index-load-broken");
         let index = index_path(&base.0, &standard());
         std::fs::create_dir_all(index.parent().unwrap()).unwrap();
         std::fs::write(&index, "{not json").unwrap();
-        let _standard = workspace::enter(standard());
+        let ctx = &serving(&base.0, standard(), &keyring);
         let legacy = "rdp|host.com|3390|admin|corp";
-        set(legacy, "old").unwrap();
+        keyring.set(legacy, "old").unwrap();
 
-        assert!(load_password_keyring(&base.0, &rdp_with_id("a")).is_err());
+        assert!(load_password_keyring(ctx, &rdp_with_id("a")).is_err());
 
-        assert_eq!(try_get(legacy).unwrap().as_deref(), Some("old"));
-        assert_eq!(try_get("rdp|a|host.com|3390|admin|corp").unwrap(), None);
+        assert_eq!(keyring.try_get(legacy).unwrap().as_deref(), Some("old"));
+        assert_eq!(
+            keyring.try_get("rdp|a|host.com|3390|admin|corp").unwrap(),
+            None
+        );
         assert_eq!(std::fs::read_to_string(&index).unwrap(), "{not json");
     }
 
@@ -3792,13 +3835,13 @@ mod tests {
     #[test]
     fn termsrv_probe_a_failed_start_removes_its_entry_at_once_a_running_one_at_the_exit() {
         let base = Scratch::new("termsrv-probe-exit");
-        let _workspace = workspace::enter(created("w-0a1b2c3d"));
+        let ctx = &AppContext::for_test(&base.0, Some(created("w-0a1b2c3d")));
         let host = probe_host();
         let target = termsrv_name(&host, 3390);
         let _entry = ProbeEntry(target.clone());
         let connection = probe_connection(&host);
 
-        let failed = start_mstsc(&base.0, &host, 3390, &connection, Some("pässwort"), || {
+        let failed = start_mstsc(ctx, &host, 3390, &connection, Some("pässwort"), || {
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Own);
             assert_eq!(holds_in(&base.0).len(), 1);
             Err(AppError::Connection("mstsc does not start".to_string()))
@@ -3807,10 +3850,7 @@ mod tests {
         assert_eq!(windows_termsrv_entry(&target).unwrap(), Missing);
         assert_eq!(holds_in(&base.0), []);
 
-        start_mstsc(&base.0, &host, 3390, &connection, Some("pässwort"), || {
-            Ok(())
-        })
-        .unwrap();
+        start_mstsc(ctx, &host, 3390, &connection, Some("pässwort"), || Ok(())).unwrap();
         assert_eq!(windows_read_credential(&target).unwrap(), "pässwort");
         assert_eq!(windows_termsrv_entry(&target).unwrap(), Own);
         remove_pending_termsrv();
@@ -3824,7 +3864,7 @@ mod tests {
         use windows::Win32::Security::Credentials::CRED_PERSIST_SESSION;
 
         let base = Scratch::new("termsrv-probe-foreign");
-        let _workspace = workspace::enter(created("w-0a1b2c3d"));
+        let ctx = &AppContext::for_test(&base.0, Some(created("w-0a1b2c3d")));
         let host = probe_host();
         let target = termsrv_name(&host, 3390);
         let _entry = ProbeEntry(target.clone());
@@ -3832,7 +3872,7 @@ mod tests {
             .unwrap();
 
         start_mstsc(
-            &base.0,
+            ctx,
             &host,
             3390,
             &probe_connection(&host),
@@ -3855,7 +3895,7 @@ mod tests {
         use windows::Win32::Security::Credentials::CRED_PERSIST_SESSION;
 
         let base = Scratch::new("termsrv-probe-hold");
-        let _workspace = workspace::enter(created("w-0a1b2c3d"));
+        let ctx = &AppContext::for_test(&base.0, Some(created("w-0a1b2c3d")));
         let host = probe_host();
         let target = termsrv_name(&host, 3390);
         let _entry = ProbeEntry(target.clone());
@@ -3876,19 +3916,19 @@ mod tests {
             ))
         };
 
-        let failed = start_mstsc(&base.0, &host, 3390, &first, Some("first"), || {
+        let failed = start_mstsc(ctx, &host, 3390, &first, Some("first"), || {
             refused(start_mstsc(
-                &base.0,
+                ctx,
                 &host,
                 3390,
                 &second,
                 Some("second"),
                 never,
             ));
-            refused(start_mstsc(&base.0, &host, 3390, &second, None, never));
+            refused(start_mstsc(ctx, &host, 3390, &second, None, never));
             {
-                let _other = workspace::enter(created("w-0a1b2c3e"));
-                refused(start_mstsc(&base.0, &host, 3390, &first, None, never));
+                let ctx = &AppContext::for_test(&base.0, Some(created("w-0a1b2c3e")));
+                refused(start_mstsc(ctx, &host, 3390, &first, None, never));
             }
             assert_eq!(windows_read_credential(&target).unwrap(), "first");
             Err(AppError::Connection("mstsc does not start".to_string()))
@@ -3905,7 +3945,7 @@ mod tests {
             Some(TERMSRV_MARKER),
         )
         .unwrap();
-        start_mstsc(&base.0, &host, 3390, &second, None, || {
+        start_mstsc(ctx, &host, 3390, &second, None, || {
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Missing);
             Ok(())
         })
@@ -3915,29 +3955,28 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn workspace_keys_windows_the_password_lives_in_the_app_namespace() {
-        use crate::keyring_store::try_get;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("windows-app-namespace");
         let workspace = created("w-0a1b2c3d");
         let index = index_path(&base.0, &workspace);
-        let _entered = workspace::enter(workspace);
+        let ctx = &serving(&base.0, workspace, &keyring);
         let a = rdp_with_id("a");
         let key = "com.admincave.adminhelper/ws:w-0a1b2c3d|rdp|a|host.com|3390|admin|corp";
 
-        assert!(!password_state(&a).unwrap().stored);
-        save_password(&base.0, &a, "secret").unwrap();
-        assert_eq!(try_get(key).unwrap().as_deref(), Some("secret"));
+        assert!(!password_state(ctx, &a).unwrap().stored);
+        save_password(ctx, &a, "secret").unwrap();
+        assert_eq!(keyring.try_get(key).unwrap().as_deref(), Some("secret"));
         assert_eq!(index_of(&index), serde_json::json!({ "keys": [key] }));
-        assert!(password_state(&a).unwrap().stored);
+        assert!(password_state(ctx, &a).unwrap().stored);
         assert_eq!(
-            load_password_keyring(&base.0, &a).unwrap().as_deref(),
+            load_password_keyring(ctx, &a).unwrap().as_deref(),
             Some("secret")
         );
 
-        delete_password(&base.0, &a).unwrap();
-        assert_eq!(try_get(key).unwrap(), None);
+        delete_password(ctx, &a).unwrap();
+        assert_eq!(keyring.try_get(key).unwrap(), None);
         assert_eq!(index_of(&index), serde_json::json!({ "keys": [] }));
-        assert!(!password_state(&a).unwrap().stored);
+        assert!(!password_state(ctx, &a).unwrap().stored);
     }
 
     // Before R-0431 the password stood in `TERMSRV/<address as listed>`; only a migrated
@@ -3946,7 +3985,7 @@ mod tests {
     #[test]
     fn workspace_keys_windows_a_migrated_workspace_finds_and_deletes_the_entry_from_before() {
         use windows::Win32::Security::Credentials::CRED_PERSIST_SESSION;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("windows-legacy-termsrv");
         let host = probe_host();
         let target = termsrv_name(&host, 3390);
@@ -3965,21 +4004,21 @@ mod tests {
         before("old", None);
 
         {
-            let _created = workspace::enter(created("w-0a1b2c3d"));
-            assert!(!password_state(&a).unwrap().stored);
-            delete_password(&base.0, &a).unwrap();
+            let ctx = &serving(&base.0, created("w-0a1b2c3d"), &keyring);
+            assert!(!password_state(ctx, &a).unwrap().stored);
+            delete_password(ctx, &a).unwrap();
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Foreign);
         }
 
-        let _standard = workspace::enter(standard());
-        assert!(password_state(&a).unwrap().stored);
+        let ctx = &serving(&base.0, standard(), &keyring);
+        assert!(password_state(ctx, &a).unwrap().stored);
         // An entry a start wrote is no password from before.
         before("jit", Some(TERMSRV_MARKER));
-        assert!(!password_state(&a).unwrap().stored);
+        assert!(!password_state(ctx, &a).unwrap().stored);
         before("old", None);
-        delete_password(&base.0, &a).unwrap();
+        delete_password(ctx, &a).unwrap();
         assert_eq!(windows_termsrv_entry(&target).unwrap(), Missing);
-        assert!(!password_state(&a).unwrap().stored);
+        assert!(!password_state(ctx, &a).unwrap().stored);
     }
 
     // T40: a start in a migrated workspace moves the password of a version before R-0431 from
@@ -3989,9 +4028,8 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn termsrv_probe_a_migrated_workspace_takes_over_the_entry_from_before_and_deletes_it() {
-        use crate::keyring_store::try_get;
         use windows::Win32::Security::Credentials::CRED_PERSIST_SESSION;
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let base = Scratch::new("termsrv-probe-take-over");
         let host = probe_host();
         let target = termsrv_name(&host, 3390);
@@ -4005,26 +4043,26 @@ mod tests {
         before("old");
 
         {
-            let _created = workspace::enter(created("w-0a1b2c3d"));
-            assert_eq!(load_password_for_mstsc(&base.0, &a, false).unwrap(), None);
+            let ctx = &serving(&base.0, created("w-0a1b2c3d"), &keyring);
+            assert_eq!(load_password_for_mstsc(ctx, &a, false).unwrap(), None);
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Foreign);
             assert_eq!(windows_read_credential(&target).unwrap(), "old");
         }
 
-        let _standard = workspace::enter(standard());
-        let taken = load_password_for_mstsc(&base.0, &a, false).unwrap();
+        let ctx = &serving(&base.0, standard(), &keyring);
+        let taken = load_password_for_mstsc(ctx, &a, false).unwrap();
         assert_eq!(taken.as_deref(), Some("old"));
-        assert_eq!(try_get(&key).unwrap().as_deref(), Some("old"));
+        assert_eq!(keyring.try_get(&key).unwrap().as_deref(), Some("old"));
         assert_eq!(
             index_of(&index_path(&base.0, &standard())),
             serde_json::json!({ "keys": [key] })
         );
         assert_eq!(windows_termsrv_entry(&target).unwrap(), Missing);
-        assert!(password_state(&a).unwrap().stored);
+        assert!(password_state(ctx, &a).unwrap().stored);
 
         // The plan of T17 runs with it and writes the entry of the start. The start fails here, so
         // that entry goes at once and no removal stays pending.
-        let failed = start_mstsc(&base.0, &host, 3390, &a, taken.as_deref(), || {
+        let failed = start_mstsc(ctx, &host, 3390, &a, taken.as_deref(), || {
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Own);
             assert_eq!(windows_read_credential(&target).unwrap(), "old");
             Err(AppError::Connection("mstsc does not start".to_string()))
@@ -4035,9 +4073,7 @@ mod tests {
         // Once the app namespace holds the password, an entry without the marker stays.
         before("own");
         assert_eq!(
-            load_password_for_mstsc(&base.0, &a, false)
-                .unwrap()
-                .as_deref(),
+            load_password_for_mstsc(ctx, &a, false).unwrap().as_deref(),
             Some("old")
         );
         assert_eq!(windows_read_credential(&target).unwrap(), "own");
@@ -4057,7 +4093,6 @@ mod tests {
         let a = probe_connection(&host);
         let migrated = standard();
         let index = index_path(&base.0, &migrated);
-        let _standard = workspace::enter(migrated);
 
         windows_write_credential(
             &target,
@@ -4068,8 +4103,8 @@ mod tests {
         )
         .unwrap();
         {
-            let _keyring = crate::keyring_store::memory();
-            assert_eq!(load_password_for_mstsc(&base.0, &a, false).unwrap(), None);
+            let ctx = &serving(&base.0, standard(), &MemoryKeyring::default());
+            assert_eq!(load_password_for_mstsc(ctx, &a, false).unwrap(), None);
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Own);
             assert_eq!(windows_read_credential(&target).unwrap(), "jit");
         }
@@ -4078,8 +4113,8 @@ mod tests {
         windows_write_credential(&target, "CORP\\other", "other", CRED_PERSIST_SESSION, None)
             .unwrap();
         {
-            let _keyring = crate::keyring_store::memory();
-            assert_eq!(load_password_for_mstsc(&base.0, &a, false).unwrap(), None);
+            let ctx = &serving(&base.0, standard(), &MemoryKeyring::default());
+            assert_eq!(load_password_for_mstsc(ctx, &a, false).unwrap(), None);
             assert_eq!(
                 windows_generic_entry(&target).unwrap(),
                 Some((String::new(), "CORP\\other".to_string()))
@@ -4093,15 +4128,16 @@ mod tests {
         windows_write_credential(&target, "CORP\\probe", "old", CRED_PERSIST_SESSION, None)
             .unwrap();
         {
-            let _keyring = crate::keyring_store::memory();
-            assert_eq!(load_password_for_mstsc(&base.0, &a, true).unwrap(), None);
+            let ctx = &serving(&base.0, standard(), &MemoryKeyring::default());
+            assert_eq!(load_password_for_mstsc(ctx, &a, true).unwrap(), None);
             assert_eq!(windows_termsrv_entry(&target).unwrap(), Foreign);
             assert_eq!(windows_read_credential(&target).unwrap(), "old");
             assert!(!index.exists(), "nothing stored");
         }
 
-        // Without a keyring guard every write fails, as a locked keyring would.
-        assert!(load_password_for_mstsc(&base.0, &a, false).is_err());
+        // Without a keyring every write fails, as a locked one would.
+        let ctx = &AppContext::for_test(&base.0, Some(standard()));
+        assert!(load_password_for_mstsc(ctx, &a, false).is_err());
         assert_eq!(windows_termsrv_entry(&target).unwrap(), Foreign);
         assert_eq!(windows_read_credential(&target).unwrap(), "old");
     }

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
 use crate::auth;
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::{Connection, ConnectionKind, VisitorBinding};
 use crate::session::SessionState;
@@ -50,8 +51,11 @@ pub struct ResolvedConnection {
 /// Fetch all tunnels from the server. The session keeps them for the check of a stored
 /// password ([`SessionState::keep_tunnels`]). A refusal (401, 403) drops the last ones; a fetch
 /// that fails otherwise (network, server error) leaves them.
-pub async fn fetch_tunnels(session: &SessionState) -> Result<Vec<TunnelMapping>, AppError> {
-    let (response, who) = auth::authenticated_get(session, "/api/frp/tunnels").await?;
+pub async fn fetch_tunnels(
+    ctx: &AppContext,
+    session: &SessionState,
+) -> Result<Vec<TunnelMapping>, AppError> {
+    let (response, who) = auth::authenticated_get(ctx, session, "/api/frp/tunnels").await?;
 
     if matches!(
         response.status(),
@@ -1307,12 +1311,15 @@ mod tests {
             let (server, log) = serve(vec![Some(("200 OK", listed().to_string())), failure]).await;
             let session = signed_in(server).await;
 
-            let fetched = fetch_tunnels(&session).await.unwrap();
+            let fetched = fetch_tunnels(&AppContext::blank(), &session).await.unwrap();
             assert_eq!(serde_json::to_value(&fetched).unwrap(), listed(), "{case}");
             assert_eq!(held(&session).await, listed(), "{case}");
 
             // A fetch that fails on the way leaves the mappings of the last one.
-            assert!(fetch_tunnels(&session).await.is_err(), "{case}");
+            assert!(
+                fetch_tunnels(&AppContext::blank(), &session).await.is_err(),
+                "{case}"
+            );
             assert_eq!(held(&session).await, listed(), "{case}");
             assert_eq!(*log.lock().unwrap(), [FETCH, FETCH], "{case}");
         }
@@ -1332,7 +1339,7 @@ mod tests {
         let (server, _) = serve(vec![Some(("200 OK", listed.to_string()))]).await;
         let session = signed_in(server).await;
 
-        let fetched = fetch_tunnels(&session).await.unwrap();
+        let fetched = fetch_tunnels(&AppContext::blank(), &session).await.unwrap();
         assert_eq!(serde_json::to_value(&fetched).unwrap(), listed);
         assert_eq!(held(&session).await, listed);
     }
@@ -1361,10 +1368,13 @@ mod tests {
             let (server, log) = serve(replies).await;
             let session = signed_in(server).await;
 
-            fetch_tunnels(&session).await.unwrap();
+            fetch_tunnels(&AppContext::blank(), &session).await.unwrap();
             assert_eq!(held(&session).await, listed(), "{case}");
 
-            assert!(fetch_tunnels(&session).await.is_err(), "{case}");
+            assert!(
+                fetch_tunnels(&AppContext::blank(), &session).await.is_err(),
+                "{case}"
+            );
             assert_eq!(held(&session).await, serde_json::json!([]), "{case}");
             assert_eq!(*log.lock().unwrap(), requests, "{case}");
             // The refusal drops the mappings, not the session.

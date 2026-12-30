@@ -4,5 +4,5 @@
 
 # A ratchet (R-0726): each limit is today's largest function. Whoever splits it lowers the limit;
 # raise one only with the reason beside it.
-too-many-lines-threshold = 229 # main() in src/main.rs
+too-many-lines-threshold = 214 # main() in src/main.rs
 cognitive-complexity-threshold = 21 # src/rdp_embedded/session.rs

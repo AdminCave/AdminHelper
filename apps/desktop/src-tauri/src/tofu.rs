@@ -24,7 +24,7 @@
 //! certificate cannot be replayed by an attacker who does not hold its key.
 
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::CryptoProvider;
@@ -34,7 +34,9 @@ use rustls::{
 };
 use url::Url;
 
+use crate::context::AppContext;
 use crate::error::AppError;
+use crate::keyring_store::SecretStore;
 
 // ── Pure logic (unit-tested) ──────────────────────────────────────────
 
@@ -123,74 +125,56 @@ pub(crate) trait PinStore: Send + Sync {
     }
 }
 
-/// Production store: OS keyring backed by a process-wide in-memory cache, so the
+/// The pins the keyring returned or stored, never one whose write failed, and the locks of
+/// their identities: what a [`KeyringPinStore`] keeps in memory, once per [`AppContext`].
+#[derive(Default)]
+pub struct Pins {
+    cache: Mutex<HashMap<String, String>>,
+    locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+}
+
+/// Production store: the keyring of a context backed by its in-memory [`Pins`], so the
 /// enforcement path does not hit the keyring on every single request — only the
-/// first read and the first-use write. The cache only holds pins the keyring
-/// returned or stored, never one whose write failed.
+/// first read and the first-use write.
 ///
-/// No keyring call runs under the global lock (R-0644): a keyring that keeps one
-/// identity waiting would stall every connection, the pinned ones too. The global
-/// lock guards the cache and the table of per-identity locks only; the read, decide
+/// No keyring call runs under the lock of all identities (R-0644): a keyring that keeps one
+/// identity waiting would stall every connection, the pinned ones too. The two locks of
+/// [`Pins`] guard the cache and the table of per-identity locks only; the read, decide
 /// and store of a first contact run under the lock of its identity, so two first
 /// contacts of one server still cannot both pin.
 pub(crate) struct KeyringPinStore {
-    cache: &'static Mutex<HashMap<String, String>>,
-    locks: &'static Mutex<HashMap<String, Arc<Mutex<()>>>>,
-    read: ReadPin,
-    write: WritePin,
-    delete: DeletePin,
+    secrets: Arc<dyn SecretStore>,
+    pins: Arc<Pins>,
 }
-
-type ReadPin = Arc<dyn Fn(&str) -> Result<Option<String>, ()> + Send + Sync>;
-type WritePin = Arc<dyn Fn(&str, &str) -> Result<(), ()> + Send + Sync>;
-type DeletePin = Arc<dyn Fn(&str) -> Result<(), AppError> + Send + Sync>;
 
 // A poisoned lock only means another thread panicked mid-access; the map
 // itself stays consistent, so recover the guard instead of panicking too.
-fn cache() -> &'static Mutex<HashMap<String, String>> {
-    static CACHE: LazyLock<Mutex<HashMap<String, String>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-    &CACHE
-}
-
-fn identity_locks() -> &'static Mutex<HashMap<String, Arc<Mutex<()>>>> {
-    static LOCKS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-    &LOCKS
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl KeyringPinStore {
-    pub(crate) fn production() -> Self {
+    /// The store of `ctx`. It holds the keyring and the pins, not the context: a client keeps
+    /// it as long as it lives, whatever the handshake's thread.
+    pub(crate) fn of(ctx: &AppContext) -> Self {
         Self {
-            cache: cache(),
-            locks: identity_locks(),
-            read: Arc::new(keyring_read),
-            write: Arc::new(keyring_write),
-            delete: Arc::new(keyring_delete),
+            secrets: Arc::clone(ctx.secrets()),
+            pins: Arc::clone(ctx.pins()),
         }
     }
 
     fn cached(&self, identity: &str) -> Option<String> {
-        self.cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(identity)
-            .cloned()
+        held(&self.pins.cache).get(identity).cloned()
     }
 
     fn remember(&self, identity: &str, fingerprint: &str) {
-        self.cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(identity.to_string(), fingerprint.to_string());
+        held(&self.pins.cache).insert(identity.to_string(), fingerprint.to_string());
     }
 
-    /// The lock of one pin identity, made under the global lock on first use.
+    /// The lock of one pin identity, made under the lock of their table on first use.
     fn identity_lock(&self, identity: &str) -> Arc<Mutex<()>> {
         Arc::clone(
-            self.locks
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
+            held(&self.pins.locks)
                 .entry(identity.to_string())
                 .or_default(),
         )
@@ -201,11 +185,38 @@ impl KeyringPinStore {
     fn forget(&self, identity: &str) -> Result<(), AppError> {
         let lock = self.identity_lock(identity);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        self.cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(identity);
-        (self.delete)(identity)
+        held(&self.pins.cache).remove(identity);
+        self.delete(identity)
+    }
+
+    /// `Ok(None)` = no pin yet (genuine first use), `Ok(Some)` = the pinned fingerprint,
+    /// `Err(())` = the keyring couldn't be read (locked/transient). The caller must treat
+    /// `Err` as fail-closed (`PinDecision::Unavailable`), not as "no pin" (3.60).
+    /// Like the two below it logs a failure with the pin identity, never the fingerprint
+    /// (R-0771).
+    fn read(&self, identity: &str) -> Result<Option<String>, ()> {
+        let key = keyring_key(identity);
+        crate::keyring_store::blocking(|| self.secrets.try_get(&key)).map_err(|e| {
+            log::warn!("the TOFU pin of {identity} could not be read from the keyring: {e}");
+        })
+    }
+
+    /// `Err(())` = the keyring did not store the pin; the caller must then not trust
+    /// the presented certificate.
+    fn write(&self, identity: &str, fingerprint: &str) -> Result<(), ()> {
+        let key = keyring_key(identity);
+        crate::keyring_store::blocking(|| self.secrets.set(&key, fingerprint)).map_err(|e| {
+            log::warn!("the TOFU pin of {identity} could not be stored in the keyring: {e}");
+        })
+    }
+
+    /// A missing pin is success (see `SecretStore::delete`); any other failure is an `Err`.
+    fn delete(&self, identity: &str) -> Result<(), AppError> {
+        self.secrets
+            .delete(&keyring_key(identity))
+            .inspect_err(|e| {
+                log::warn!("the TOFU pin of {identity} could not be deleted from the keyring: {e}");
+            })
     }
 }
 
@@ -221,7 +232,7 @@ impl PinStore for KeyringPinStore {
         if let Some(hit) = self.cached(identity) {
             return Ok(Some(hit));
         }
-        let stored = (self.read)(identity)?;
+        let stored = self.read(identity)?;
         if let Some(ref fingerprint) = stored {
             self.remember(identity, fingerprint);
         }
@@ -231,7 +242,7 @@ impl PinStore for KeyringPinStore {
     fn store(&self, identity: &str, fingerprint: &str) -> Result<(), ()> {
         let lock = self.identity_lock(identity);
         let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        (self.write)(identity, fingerprint)?;
+        self.write(identity, fingerprint)?;
         self.remember(identity, fingerprint);
         Ok(())
     }
@@ -247,7 +258,7 @@ impl PinStore for KeyringPinStore {
         if let Some(hit) = self.cached(identity) {
             return decide(Some(&hit), presented);
         }
-        let pinned = match (self.read)(identity) {
+        let pinned = match self.read(identity) {
             // Fail closed: a keyring we cannot read must not be taken as "no pin"
             // and capture the presented cert — an MITM presenting its own cert
             // during a keyring outage would otherwise be pinned and trusted (3.60).
@@ -262,7 +273,7 @@ impl PinStore for KeyringPinStore {
             // Trust a first use only once the pin is in the keyring: a pin held in
             // the cache alone ends with the process, and the next start would pin
             // whatever certificate is presented then.
-            if (self.write)(identity, presented).is_err() {
+            if self.write(identity, presented).is_err() {
                 return PinDecision::Unavailable;
             }
             self.remember(identity, presented);
@@ -273,34 +284,6 @@ impl PinStore for KeyringPinStore {
 
 fn keyring_key(identity: &str) -> String {
     format!("tofu|cert|{identity}")
-}
-
-/// `Ok(None)` = no pin yet (genuine first use), `Ok(Some)` = the pinned fingerprint,
-/// `Err(())` = the keyring couldn't be read (locked/transient). The caller must treat
-/// `Err` as fail-closed (`PinDecision::Unavailable`), not as "no pin" (3.60).
-/// The keyring helpers log a failure with the pin identity, never the fingerprint
-/// (R-0771).
-fn keyring_read(identity: &str) -> Result<Option<String>, ()> {
-    let key = keyring_key(identity);
-    crate::keyring_store::blocking(|| crate::keyring_store::try_get(&key)).map_err(|e| {
-        log::warn!("the TOFU pin of {identity} could not be read from the keyring: {e}");
-    })
-}
-
-/// `Err(())` = the keyring did not store the pin; the caller must then not trust
-/// the presented certificate.
-fn keyring_write(identity: &str, fingerprint: &str) -> Result<(), ()> {
-    let key = keyring_key(identity);
-    crate::keyring_store::blocking(|| crate::keyring_store::set(&key, fingerprint)).map_err(|e| {
-        log::warn!("the TOFU pin of {identity} could not be stored in the keyring: {e}");
-    })
-}
-
-/// A missing pin is success (see `keyring_store::delete`); any other failure is an `Err`.
-fn keyring_delete(identity: &str) -> Result<(), AppError> {
-    crate::keyring_store::delete(&keyring_key(identity)).inspect_err(|e| {
-        log::warn!("the TOFU pin of {identity} could not be deleted from the keyring: {e}");
-    })
 }
 
 // ── rustls verifier ───────────────────────────────────────────────────
@@ -501,14 +484,14 @@ impl ServerCertVerifier for PublicCaVerifier {
 /// Pin `fingerprint`, the certificate the user confirmed in the trust dialog, for `server_url`:
 /// the self-signed path then accepts that certificate only (R-2041). Another pin already stored
 /// stays and refuses; resetting it is the settings' pin reset.
-pub fn confirm_pin(server_url: &str, fingerprint: &str) -> Result<(), AppError> {
+pub fn confirm_pin(ctx: &AppContext, server_url: &str, fingerprint: &str) -> Result<(), AppError> {
     confirm_pin_with(
-        &KeyringPinStore::production(),
+        &KeyringPinStore::of(ctx),
         &pin_identity(server_url),
         fingerprint,
     )?;
     // A cached client may hold a pool from before the pin.
-    crate::http_client::invalidate_client_cache();
+    ctx.clients().invalidate();
     Ok(())
 }
 
@@ -542,10 +525,10 @@ fn confirm_pin_with(
 /// Build a reqwest client that pins the given server's certificate (TOFU). Used
 /// only on the self-signed path; the public-CA path keeps reqwest's default
 /// full validation.
-pub fn pinning_client(server_url: &str) -> Result<reqwest::Client, AppError> {
+pub fn pinning_client(ctx: &AppContext, server_url: &str) -> Result<reqwest::Client, AppError> {
     let verifier = Arc::new(TofuVerifier {
         identity: pin_identity(server_url),
-        store: Arc::new(KeyringPinStore::production()),
+        store: Arc::new(KeyringPinStore::of(ctx)),
         provider: ring_provider(),
     });
     client_with_verifier(verifier)
@@ -555,25 +538,12 @@ pub fn pinning_client(server_url: &str) -> Result<reqwest::Client, AppError> {
 /// (TOFU first use). For recovering from a legitimate certificate rotation. An
 /// `Err` when the keyring could not delete the pin: the old pin may still decide
 /// the next connection, so the reset must not be reported as done (R-0748).
-pub fn forget_pin(server_url: &str) -> Result<(), AppError> {
-    forget_pin_with(server_url, keyring_delete)
-}
-
-/// [`forget_pin`] with the keyring delete as a parameter, so a test can make it fail.
-fn forget_pin_with(
-    server_url: &str,
-    delete: impl Fn(&str) -> Result<(), AppError> + Send + Sync + 'static,
-) -> Result<(), AppError> {
-    let identity = pin_identity(server_url);
-    let store = KeyringPinStore {
-        delete: Arc::new(delete),
-        ..KeyringPinStore::production()
-    };
+pub fn forget_pin(ctx: &AppContext, server_url: &str) -> Result<(), AppError> {
     // Both caches go even when the delete fails: this process then holds no pin the
     // user asked to forget, and the next contact reads the keyring again.
-    let deleted = store.forget(&identity);
+    let deleted = KeyringPinStore::of(ctx).forget(&pin_identity(server_url));
     // Drop the cached http client — it may hold a pool pinned to the old cert (5.1).
-    crate::http_client::invalidate_client_cache();
+    ctx.clients().invalidate();
     deleted.map_err(|err| {
         AppError::Keyring(format!(
             "the pinned certificate could not be removed from the keyring: {err}"
@@ -581,19 +551,13 @@ fn forget_pin_with(
     })
 }
 
-/// Pin `fingerprint` for `server_url` in the process cache only, as if the keyring
-/// had stored it: for tests whose handshake runs on a thread without a test keyring.
-#[cfg(test)]
-pub(crate) fn seed_cached_pin(server_url: &str, fingerprint: &str) {
-    cache()
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(pin_identity(server_url), fingerprint.to_string());
-}
-
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
+    use crate::keyring_store::{MemoryKeyring, NoKeyring};
+    use crate::workspace::Workspace;
 
     // ── R-0644: no keyring call under the global lock ─────────────────────────
 
@@ -626,6 +590,59 @@ mod tests {
         }
     }
 
+    /// A keyring of pins, by identity, in which the read or the write of one may hang or all fail.
+    struct GatedKeyring {
+        pins: Arc<Mutex<HashMap<String, String>>>,
+        writes: Arc<std::sync::atomic::AtomicUsize>,
+        read_gate: Option<(String, Arc<Gate>)>,
+        write_gate: Option<(String, Arc<Gate>)>,
+        read_fails: bool,
+        write_fails: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl GatedKeyring {
+        fn pass(gate: &Option<(String, Arc<Gate>)>, identity: &str) {
+            if let Some((gated, gate)) = gate {
+                if gated == identity {
+                    gate.pass();
+                }
+            }
+        }
+
+        fn identity(key: &str) -> &str {
+            key.strip_prefix("tofu|cert|").expect("a pin key")
+        }
+    }
+
+    impl SecretStore for GatedKeyring {
+        fn set(&self, key: &str, value: &str) -> Result<(), AppError> {
+            let identity = Self::identity(key);
+            self.writes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Self::pass(&self.write_gate, identity);
+            if self.write_fails.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(AppError::Keyring("refused".to_string()));
+            }
+            let mut pins = self.pins.lock().unwrap();
+            pins.insert(identity.to_string(), value.to_string());
+            Ok(())
+        }
+
+        fn try_get(&self, key: &str) -> Result<Option<String>, AppError> {
+            let identity = Self::identity(key);
+            Self::pass(&self.read_gate, identity);
+            if self.read_fails {
+                return Err(AppError::Keyring("locked".to_string()));
+            }
+            Ok(self.pins.lock().unwrap().get(identity).cloned())
+        }
+
+        fn delete(&self, key: &str) -> Result<(), AppError> {
+            self.pins.lock().unwrap().remove(Self::identity(key));
+            Ok(())
+        }
+    }
+
     /// A store with a cache, locks and a keyring map of its own; `read` and `write` may hang.
     struct Probe {
         store: Arc<KeyringPinStore>,
@@ -641,43 +658,16 @@ mod tests {
     ) -> Probe {
         let keyring = Arc::new(Mutex::new(HashMap::new()));
         let writes = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let (k1, k2, k3, w) = (
-            keyring.clone(),
-            keyring.clone(),
-            keyring.clone(),
-            writes.clone(),
-        );
         let store = KeyringPinStore {
-            cache: Box::leak(Box::new(Mutex::new(HashMap::new()))),
-            locks: Box::leak(Box::new(Mutex::new(HashMap::new()))),
-            read: Arc::new(move |id: &str| {
-                if let Some((ref gated, ref gate)) = read_gate {
-                    if gated == id {
-                        gate.pass();
-                    }
-                }
-                if read_fails {
-                    return Err(());
-                }
-                Ok(k1.lock().unwrap().get(id).cloned())
+            secrets: Arc::new(GatedKeyring {
+                pins: keyring.clone(),
+                writes: writes.clone(),
+                read_gate,
+                write_gate,
+                read_fails,
+                write_fails,
             }),
-            write: Arc::new(move |id: &str, fp: &str| {
-                w.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                if let Some((ref gated, ref gate)) = write_gate {
-                    if gated == id {
-                        gate.pass();
-                    }
-                }
-                if write_fails.load(std::sync::atomic::Ordering::SeqCst) {
-                    return Err(());
-                }
-                k2.lock().unwrap().insert(id.to_string(), fp.to_string());
-                Ok(())
-            }),
-            delete: Arc::new(move |id: &str| {
-                k3.lock().unwrap().remove(id);
-                Ok(())
-            }),
+            pins: Arc::default(),
         };
         Probe {
             store: Arc::new(store),
@@ -901,11 +891,14 @@ mod tests {
         }
     }
 
-    fn cached(identity: &str) -> bool {
-        cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains_key(identity)
+    fn cached(ctx: &AppContext, identity: &str) -> bool {
+        KeyringPinStore::of(ctx).cached(identity).is_some()
+    }
+
+    /// A workspace with the keyring `secrets`.
+    fn with_keyring(secrets: impl SecretStore + 'static) -> AppContext {
+        let workspace = Workspace::for_test("w-0a1b2c3d");
+        AppContext::with_secrets(Path::new(""), Some(workspace), secrets)
     }
 
     /// Run the verifier for `identity` over `store` with cert A and return the
@@ -984,43 +977,45 @@ mod tests {
 
     #[test]
     fn keyring_store_refuses_a_first_use_it_cannot_store_and_caches_nothing() {
-        // No keyring_store::memory() guard: in a test build `set` fails and
-        // `try_get` finds nothing, like a keyring that cannot be written.
+        // Without a keyring `set` fails and `try_get` finds nothing, like a keyring that
+        // cannot be written.
+        let ctx = &with_keyring(NoKeyring);
         let identity = "keyring-unstored.example:443";
         assert_eq!(
-            KeyringPinStore::production().load_or_store(identity, FP_A),
+            KeyringPinStore::of(ctx).load_or_store(identity, FP_A),
             PinDecision::Unavailable
         );
-        assert!(!cached(identity), "an unstored pin must not be cached");
+        assert!(!cached(ctx, identity), "an unstored pin must not be cached");
         // Still no pin: the next connection is refused again, not trusted from the cache.
         assert_eq!(
-            KeyringPinStore::production().load_or_store(identity, FP_A),
+            KeyringPinStore::of(ctx).load_or_store(identity, FP_A),
             PinDecision::Unavailable
         );
-        assert!(!cached(identity), "an unstored pin must not be cached");
+        assert!(!cached(ctx, identity), "an unstored pin must not be cached");
 
-        assert_eq!(KeyringPinStore::production().store(identity, FP_A), Err(()));
-        assert!(!cached(identity), "an unstored pin must not be cached");
+        assert_eq!(KeyringPinStore::of(ctx).store(identity, FP_A), Err(()));
+        assert!(!cached(ctx, identity), "an unstored pin must not be cached");
     }
 
     #[test]
     fn keyring_store_captures_into_the_keyring_then_trusts_and_rejects() {
-        let _keyring = crate::keyring_store::memory();
+        let keyring = MemoryKeyring::default();
+        let ctx = &with_keyring(keyring.clone());
         let identity = "keyring-stored.example:443";
         assert_eq!(
-            KeyringPinStore::production().load_or_store(identity, FP_A),
+            KeyringPinStore::of(ctx).load_or_store(identity, FP_A),
             PinDecision::Capture
         );
         assert_eq!(
-            crate::keyring_store::get(&format!("tofu|cert|{identity}")).as_deref(),
+            keyring.get(&format!("tofu|cert|{identity}")).as_deref(),
             Some(FP_A)
         );
         assert_eq!(
-            KeyringPinStore::production().load_or_store(identity, FP_A),
+            KeyringPinStore::of(ctx).load_or_store(identity, FP_A),
             PinDecision::Trust
         );
         assert_eq!(
-            KeyringPinStore::production().load_or_store(identity, FP_B),
+            KeyringPinStore::of(ctx).load_or_store(identity, FP_B),
             PinDecision::Reject
         );
     }
@@ -1068,46 +1063,53 @@ mod tests {
         // process cache under the SAME pin_identity normalization used when pinning — so a URL with
         // the implicit default port must forget a pin stored under the explicit ":443". A regression
         // that forgets the cache (or normalizes differently) leaves the user stuck in a pin mismatch
-        // until restart. Without a keyring_store::memory() guard a test build deletes successfully,
-        // so this needs no keyring backend.
+        // until restart.
+        let ctx = &AppContext::blank();
         let identity = pin_identity("https://forget-test.example:443/");
-        cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(identity.clone(), FP_A.to_string());
+        KeyringPinStore::of(ctx).remember(&identity, FP_A);
 
         // A different spelling (no explicit port, trailing path) that normalizes to the same identity.
-        forget_pin("https://forget-test.example/api").unwrap();
+        forget_pin(ctx, "https://forget-test.example/api").unwrap();
 
-        let present = cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .contains_key(&identity);
         assert!(
-            !present,
+            !cached(ctx, &identity),
             "forget_pin must clear the cached pin under the normalized identity"
         );
+    }
+
+    /// A keyring that finds nothing and deletes nothing; it notes the key it was asked to delete.
+    struct DeleteFails(Arc<Mutex<Option<String>>>);
+
+    impl SecretStore for DeleteFails {
+        fn set(&self, _key: &str, _value: &str) -> Result<(), AppError> {
+            Ok(())
+        }
+
+        fn try_get(&self, _key: &str) -> Result<Option<String>, AppError> {
+            Ok(None)
+        }
+
+        fn delete(&self, key: &str) -> Result<(), AppError> {
+            *self.0.lock().unwrap() = Some(key.to_string());
+            Err(AppError::Keyring("collection is locked".to_string()))
+        }
     }
 
     #[test]
     fn forget_pin_reports_a_pin_the_keyring_could_not_delete_and_still_clears_the_cache() {
         // R-0748: the reset reported success while the old pin stayed in the keyring, and
         // after the next start the connection was refused again.
-        let identity = pin_identity("https://forget-fails.example:443/");
-        cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(identity.clone(), FP_A.to_string());
-
         let asked = Arc::new(Mutex::new(None));
-        let seen = Arc::clone(&asked);
-        let err = forget_pin_with("https://forget-fails.example/api", move |id| {
-            *seen.lock().unwrap() = Some(id.to_string());
-            Err(AppError::Keyring("collection is locked".to_string()))
-        })
-        .unwrap_err();
+        let ctx = &with_keyring(DeleteFails(Arc::clone(&asked)));
+        let identity = pin_identity("https://forget-fails.example:443/");
+        KeyringPinStore::of(ctx).remember(&identity, FP_A);
 
-        assert_eq!(asked.lock().unwrap().as_deref(), Some(identity.as_str()));
+        let err = forget_pin(ctx, "https://forget-fails.example/api").unwrap_err();
+
+        assert_eq!(
+            asked.lock().unwrap().as_deref(),
+            Some("tofu|cert|forget-fails.example:443")
+        );
         let msg = err.to_string();
         assert!(
             matches!(&err, AppError::Keyring(_))
@@ -1117,21 +1119,22 @@ mod tests {
         );
         assert!(!msg.contains(FP_A), "{msg}");
         assert!(
-            !cached(&identity),
+            !cached(ctx, &identity),
             "a failed keyring delete must not leave the pin in the process cache"
         );
     }
 
     #[test]
     fn forget_pin_succeeds_when_the_keyring_deletes_the_pin() {
+        let keyring = MemoryKeyring::default();
+        let ctx = &with_keyring(keyring.clone());
         let identity = pin_identity("https://forget-ok.example/");
-        cache()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(identity.clone(), FP_A.to_string());
+        KeyringPinStore::of(ctx).store(&identity, FP_A).unwrap();
+        assert!(keyring.get("tofu|cert|forget-ok.example:443").is_some());
 
-        assert!(forget_pin_with("https://forget-ok.example", |_| Ok(())).is_ok());
-        assert!(!cached(&identity));
+        assert!(forget_pin(ctx, "https://forget-ok.example").is_ok());
+        assert!(!cached(ctx, &identity));
+        assert_eq!(keyring.get("tofu|cert|forget-ok.example:443"), None);
     }
 
     #[test]
@@ -1223,6 +1226,37 @@ mod tests {
             tokio::spawn(serve_once(listener, server_config(CERT_A, KEY_A)));
             let client = pinning_client_for("pin-test", store.clone());
             assert_eq!(get(&client, port).await, Ok(reqwest::StatusCode::OK));
+        }
+
+        // R-0710: a handshake runs on a worker of the runtime. While the keyring of a test hung
+        // on its thread, the first contact found none there and was refused.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_first_contact_on_a_worker_pins_in_the_keyring_of_its_context_only() {
+            let keyring = MemoryKeyring::default();
+            let ctx = with_keyring(keyring.clone());
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(serve_once(listener, server_config(CERT_A, KEY_A)));
+            let client = pinning_client(&ctx, &format!("https://127.0.0.1:{port}")).unwrap();
+
+            let status = tokio::spawn(async move { get(&client, port).await });
+            assert_eq!(status.await.unwrap(), Ok(reqwest::StatusCode::OK));
+            let identity = format!("127.0.0.1:{port}");
+            let key = format!("tofu|cert|{identity}");
+            assert_eq!(keyring.get(&key).as_deref(), Some(FP_A));
+            assert_eq!(
+                KeyringPinStore::of(&ctx).load_or_store(&identity, FP_B),
+                PinDecision::Reject
+            );
+
+            let other_keyring = MemoryKeyring::default();
+            let other = with_keyring(other_keyring.clone());
+            assert_eq!(
+                KeyringPinStore::of(&other).load_or_store(&identity, FP_B),
+                PinDecision::Capture
+            );
+            assert_eq!(other_keyring.get(&key).as_deref(), Some(FP_B));
+            assert_eq!(keyring.get(&key).as_deref(), Some(FP_A));
         }
 
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

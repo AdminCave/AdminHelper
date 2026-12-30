@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use tauri::Manager;
 
+use crate::context::AppContext;
 use crate::session::{SessionState, SignedIn};
 
 /// How often a sign-in checks after its first check.
@@ -36,8 +37,8 @@ pub fn new_state() -> RenewalState {
 
 /// Renews the enrolled identity if it is due (`enrollment::maybe_renew`) and logs why, or
 /// why that failed. Best effort: the current certificate stays valid meanwhile.
-pub async fn renew_if_due(server_url: &str) {
-    match crate::enrollment::maybe_renew(server_url).await {
+pub async fn renew_if_due(ctx: &AppContext, server_url: &str) {
+    match crate::enrollment::maybe_renew(ctx, server_url).await {
         Ok(Some(renewal)) => log::info!("mTLS client certificate renewed: {renewal}"),
         Ok(None) => {}
         // Logged, not silent: a renewal that fails for weeks (ca-issuer down, broken route)
@@ -57,10 +58,11 @@ pub async fn start(app: tauri::AppHandle, state: RenewalState, session: &Session
     };
     let my_epoch = begin(&state);
     tauri::async_runtime::spawn(async move {
+        let ctx = app.state::<AppContext>();
         let session = app.state::<SessionState>();
         let who = &who;
         run(&state, my_epoch, INTERVAL, session.inner(), who, || {
-            renew_if_due(&who.server_url)
+            renew_if_due(ctx.inner(), &who.server_url)
         })
         .await;
     });

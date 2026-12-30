@@ -18,44 +18,34 @@ use std::sync::LazyLock;
 use tauri::{AppHandle, Manager};
 use url::Url;
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::Connection;
 use crate::storage;
-use crate::workspace::{self, Meta, Mode, Workspace};
+use crate::workspace::{Meta, Mode, Workspace};
 
 const LOG_TAIL_LINES: usize = 400;
 
 /// Build a redacted report, write it into the app log dir and return its path.
-pub fn generate(app: &AppHandle) -> Result<String, AppError> {
+pub fn generate(app: &AppHandle, ctx: &AppContext) -> Result<String, AppError> {
     let log_dir = app
         .path()
         .app_log_dir()
         .map_err(|e| AppError::Connection(format!("Log-Verzeichnis: {e}")))?;
     // No workspace is no error here: the launcher has none, and a report must come out anyway.
-    let workspace = workspace::current().ok();
-    let hosts = match &workspace {
-        Some(ws) => {
-            let base = storage::app_data_dir(app)?;
-            let run_dir = app
-                .path()
-                .app_local_data_dir()
-                .map(|local| ws.run_dir(&local))
-                .ok();
-            known_hosts(ws, &base, run_dir.as_deref())
-        }
-        None => KnownHosts::default(),
-    };
+    let workspace = ctx.workspace().ok();
+    let hosts = workspace.map_or_else(KnownHosts::default, |ws| known_hosts(ctx, ws));
     let redacted = report(
         &log_dir,
         &app.package_info().version.to_string(),
-        workspace.as_ref(),
+        workspace,
         app.path().home_dir().ok().as_deref(),
         &hosts,
     );
     narrow_old_reports(&log_dir);
     let out = report_path(
         &log_dir,
-        workspace.as_ref(),
+        workspace,
         &Utc::now().format("%Y%m%dT%H%M%SZ").to_string(),
     );
     write_report(&out, &redacted)?;
@@ -212,15 +202,15 @@ fn is_address(host: &str) -> bool {
         .is_some_and(|addr| addr.parse::<IpAddr>().is_ok())
 }
 
-/// The hosts of `ws` in the app data dir `base`: its server or sync source, those of its
-/// connections, and the frp server its tunnel in `run_dir` runs to.
-fn known_hosts(ws: &Workspace, base: &Path, run_dir: Option<&Path>) -> KnownHosts {
+/// The hosts of `ws`, the workspace of `ctx`: its server or sync source, those of its
+/// connections, and the frp server its tunnel runs to.
+fn known_hosts(ctx: &AppContext, ws: &Workspace) -> KnownHosts {
     let mut hosts = KnownHosts::default();
-    match Meta::load(&ws.data_dir(base)) {
+    match Meta::load(&ws.data_dir(ctx.base())) {
         Ok(meta) => meta.url.iter().for_each(|url| hosts.add(url)),
         Err(_) => hosts.incomplete = true,
     }
-    match storage::load_connections_counted(base) {
+    match storage::load_connections_counted(ctx) {
         Ok((connections, unreadable)) => {
             connections.iter().for_each(|c| hosts.add_connection(c));
             hosts.incomplete |= unreadable > 0;
@@ -228,8 +218,11 @@ fn known_hosts(ws: &Workspace, base: &Path, run_dir: Option<&Path>) -> KnownHost
         Err(_) => hosts.incomplete = true,
     }
     // There only while the tunnel runs; without it frpc's own lines still lose their names.
-    let server = run_dir
-        .and_then(|dir| std::fs::read_to_string(dir.join(crate::frpc::VISITOR_CONFIG)).ok())
+    let config = ws
+        .run_dir(ctx.local_base())
+        .join(crate::frpc::VISITOR_CONFIG);
+    let server = std::fs::read_to_string(config)
+        .ok()
         .and_then(|config| config.parse::<toml::Table>().ok())
         .and_then(|config| Some(config.get("serverAddr")?.as_str()?.to_string()));
     if let Some(server) = server {
@@ -761,7 +754,7 @@ mod tests {
     fn the_hosts_of_a_workspace_come_from_its_server_connections_and_tunnel() {
         let scratch = Scratch::new("hosts");
         let ws = kunde_a();
-        let _entered = workspace::enter(ws.clone());
+        let ctx = AppContext::for_test(&scratch.0, Some(ws.clone()));
         let dir = ws.data_dir(&scratch.0);
         let run_dir = ws.run_dir(&scratch.0);
         std::fs::create_dir_all(&run_dir).unwrap();
@@ -817,7 +810,7 @@ mod tests {
         )
         .unwrap();
 
-        let hosts = known_hosts(&ws, &scratch.0, Some(&run_dir));
+        let hosts = known_hosts(&ctx, &ws);
 
         assert!(!hosts.incomplete);
         assert_eq!(
@@ -836,9 +829,9 @@ mod tests {
 
         // A file or an entry that does not load does not stop the report, but it says so.
         std::fs::write(dir.join("connections.json"), r#"[{"kind": "newer"}]"#).unwrap();
-        assert!(known_hosts(&ws, &scratch.0, None).incomplete);
+        assert!(known_hosts(&ctx, &ws).incomplete);
         std::fs::write(dir.join("connections.json"), "{").unwrap();
-        let hosts = known_hosts(&ws, &scratch.0, None);
+        let hosts = known_hosts(&ctx, &ws);
         assert!(hosts.incomplete);
         let out = report(&scratch.0, "1.2.3", Some(&ws), None, &hosts);
         assert!(

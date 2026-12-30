@@ -22,9 +22,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 use url::Origin;
 
+use crate::context::AppContext;
 use crate::enrollment::{self, ResetOutcome};
 use crate::error::AppError;
-use crate::keyring_store;
 use crate::migration;
 use crate::models::{Connection, Settings, SyncMode, WorkspaceDraft, WorkspaceList};
 use crate::password;
@@ -157,7 +157,8 @@ pub fn list(base: &Path) -> Result<WorkspaceList, AppError> {
 /// workspace has keyring keys of its own (`legacyKeys: false`). An edit takes the name, colour
 /// and URL, only while the workspace is closed, never another kind, and no URL of another server
 /// while the workspace has a device identity. The draft is checked here, without a network call.
-pub fn save(base: &Path, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError> {
+pub fn save(ctx: &AppContext, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError> {
+    let base = ctx.base();
     let (name, url) = checked(draft)?;
     let _guard = registry_guard();
     let mut registry = load_registry(base)?;
@@ -179,7 +180,7 @@ pub fn save(base: &Path, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError
         };
         return create(base, &mut registry, &meta);
     };
-    edit(base, &registry, id, draft, name, url)
+    edit(ctx, &registry, id, draft, name, url)
 }
 
 /// Drops from the registry of the app data dir `base` every workspace whose directory is gone,
@@ -444,18 +445,18 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
     }
 }
 
-/// Deletes the workspace of this process, the purge child ([`delete`]); `base` is the app data
-/// dir, `local_base` the local one (on Windows another directory, which holds the runtime files of
-/// the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load or the
+/// Deletes the workspace of `ctx`, the one of this process, the purge child ([`delete`]); its
+/// local app data dir is another directory on Windows, which holds the runtime files of the
+/// tunnel, elsewhere the same; `meta` is its `workspace.json`, none if that does not load or the
 /// directory is gone. A server workspace with a URL revokes its device first: `revoke` gets the
 /// URL and gives how that went (`enrollment::reset_identity` at a real purge); without a server to
 /// ask, an identity goes here only (`LocalOnly`, or `Unreadable` with a damaged entry). A `revoke`
 /// that fails stops the purge before anything else goes, so it runs again. Then its identity, its
 /// RDP keys, the index, its port map entries and its directory go. The index goes on its own, once
-/// its keys are deleted or handed over, and the directory last, after the one in `local_base`: a
-/// purge that stopped on the way runs again. What names keys to delete or hand over is read before
-/// anything changes: a name that is no RDP key of this workspace, or a file of names that does not
-/// load, stops the purge before it revokes or deletes a thing.
+/// its keys are deleted or handed over, and the directory last, after the one in the local app data
+/// dir: a purge that stopped on the way runs again. What names keys to delete or hand over is read
+/// before anything changes: a name that is no RDP key of this workspace, or a file of names that
+/// does not load, stops the purge before it revokes or deletes a thing.
 ///
 /// A migrated workspace keeps its keys without a prefix, as every migrated one does. Its
 /// identity is that of a server: another migrated workspace of the same installation shares
@@ -466,16 +467,15 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
 /// but its connections do (`password::unindexed_keys`); a connections file that does not load
 /// stops the purge, too.
 pub fn purge(
-    base: &Path,
-    local_base: &Path,
+    ctx: &AppContext,
     meta: Option<&Meta>,
     revoke: impl FnOnce(&str) -> Result<ResetOutcome, AppError>,
 ) -> Result<ResetOutcome, AppError> {
-    let ws = workspace::current()?;
+    let (ws, base) = (ctx.workspace()?, ctx.base());
     let dir = ws.data_dir(base);
     let mut rdp_keys = password::indexed_keys(&dir, &ws.keyring_prefix())?;
     if ws.legacy_keys {
-        rdp_keys.extend(password::unindexed_keys(&ws, &connections_in(&dir, meta)?));
+        rdp_keys.extend(password::unindexed_keys(ws, &connections_in(&dir, meta)?));
     }
     let (identity_shared, keys_shared) = if ws.legacy_keys {
         let others = other_migrated(base, &ws.id)?;
@@ -505,7 +505,7 @@ pub fn purge(
                 url: Some(url),
                 ..
             }) => revoke(url)?,
-            _ => match enrollment::is_enrolled() {
+            _ => match enrollment::is_enrolled(ctx) {
                 Ok(true) => ResetOutcome::LocalOnly,
                 Ok(false) => ResetOutcome::NotEnrolled,
                 // It stays damaged: an error would keep the workspace for good (R-2634).
@@ -515,14 +515,14 @@ pub fn purge(
         };
         // After the revoke, which remembers a leaf it could not revoke for an enrollment
         // that does not come now.
-        enrollment::purge_identity()?;
+        enrollment::purge_identity(ctx)?;
         outcome
     };
     if keys_shared {
         password::hand_over_keys(base, handed_over, &rdp_keys)?;
     } else {
         for key in rdp_keys.iter().chain(&handed_over) {
-            keyring_store::delete(key)?;
+            ctx.secrets().delete(key)?;
         }
         if ws.legacy_keys {
             password::forget_handed_over_keys(base)?;
@@ -530,7 +530,7 @@ pub fn purge(
     }
     password::remove_index(&dir)?;
     PortRegistry::new(base).release(&ws.id.to_string())?;
-    let local_dir = ws.data_dir(local_base);
+    let local_dir = ws.data_dir(ctx.local_base());
     if local_dir != dir {
         remove_dir(&local_dir)?;
     }
@@ -828,14 +828,14 @@ fn create(base: &Path, registry: &mut Registry, meta: &Meta) -> Result<Workspace
 /// URL that does not parse) keeps the URL it has. Its lock is held until the edit is written: no
 /// process opens the workspace in between.
 fn edit(
-    base: &Path,
+    ctx: &AppContext,
     registry: &Registry,
     id: &WorkspaceId,
     draft: &WorkspaceDraft,
     name: String,
     url: Option<String>,
 ) -> Result<WorkspaceId, AppError> {
-    let ws = paths_of(id);
+    let (ws, base) = (paths_of(id), ctx.base());
     let dir = ws.data_dir(base);
     if !registry.workspaces.iter().any(|entry| entry.id == *id) || !dir.try_exists()? {
         return Err(AppError::Validation(format!("there is no workspace {id}")));
@@ -872,7 +872,7 @@ fn edit(
             name: meta.name.clone(),
             legacy_keys: meta.legacy_keys,
         };
-        if enrollment::holds_identity(&ws.keyring_prefix())? {
+        if enrollment::holds_identity(ctx.secrets().as_ref(), &ws.keyring_prefix())? {
             return Err(AppError::Validation(format!(
                 "the workspace {id} has a device identity of its server; reset the identity in \
                  the workspace before its URL names another server, or make a new workspace"
@@ -951,9 +951,10 @@ mod tests {
         open_within, purge, purge_exit_code, purge_outcome, save, server_origin, shares_identity,
         Spawned, Spawner, WorkspaceDraft, WorkspaceId, WorkspaceList, EXIT_LOCAL_ONLY,
     };
+    use crate::context::AppContext;
     use crate::enrollment::{self, ResetOutcome};
     use crate::error::AppError;
-    use crate::keyring_store;
+    use crate::keyring_store::{self, MemoryKeyring, SecretStore};
     use crate::models::{Connection, ConnectionKind, Settings, SyncMode};
     use crate::password::load_password_keyring;
     use crate::workspace::{
@@ -1313,7 +1314,10 @@ mod tests {
             assert!(is_taken(base, &registry_of(base), &id(ws)).unwrap(), "{ws}");
             let mut edit = draft(SyncMode::Local, "Kunde A", None);
             edit.id = Some(id(ws));
-            assert!(save(base, &edit).is_err(), "{ws}");
+            assert!(
+                save(&AppContext::for_test(base, None), &edit).is_err(),
+                "{ws}"
+            );
         }
         assert_eq!(fs::read_to_string(&broken_meta).unwrap(), "{not json");
         assert!(!dir_of(base, "bare").join("workspace.json").exists());
@@ -1366,7 +1370,11 @@ mod tests {
             let case = format!("{kind:?} {url:?}");
             let before = registry_of(base);
 
-            let made = save(base, &draft(kind.clone(), "  Kunde A  ", url)).unwrap();
+            let made = save(
+                &AppContext::for_test(base, None),
+                &draft(kind.clone(), "  Kunde A  ", url),
+            )
+            .unwrap();
 
             assert_new_id(&made);
             let dir = dir_of(base, &made.to_string());
@@ -1453,7 +1461,11 @@ mod tests {
             base.display()
         );
 
-        assert!(save(base, &draft(SyncMode::Local, "Kunde A", None)).is_err());
+        assert!(save(
+            &AppContext::for_test(base, None),
+            &draft(SyncMode::Local, "Kunde A", None)
+        )
+        .is_err());
 
         assert_eq!(workspace_dirs(base), dirs);
         assert_eq!(registry_bytes(base), registry);
@@ -1505,12 +1517,18 @@ mod tests {
         }
 
         for (case, bad) in cases {
-            assert_validation_error(save(base, &bad), &case);
+            assert_validation_error(save(&AppContext::for_test(base, None), &bad), &case);
             assert_eq!(registry_bytes(base), registry, "{case}");
             assert_eq!(workspace_dirs(base), dirs, "{case}");
         }
         // The edges hold: 40 characters, however many bytes.
-        assert_new_id(&save(base, &draft(SyncMode::Local, &longest, None)).unwrap());
+        assert_new_id(
+            &save(
+                &AppContext::for_test(base, None),
+                &draft(SyncMode::Local, &longest, None),
+            )
+            .unwrap(),
+        );
     }
 
     #[test]
@@ -1522,7 +1540,7 @@ mod tests {
         let registry = registry_bytes(base);
 
         let edited = save(
-            base,
+            &AppContext::for_test(base, None),
             &WorkspaceDraft {
                 id: Some(id("standard")),
                 kind: SyncMode::Server,
@@ -1557,7 +1575,7 @@ mod tests {
         let held = acquire(&lock_of(base, "standard")).unwrap().unwrap();
 
         let result = save(
-            base,
+            &AppContext::for_test(base, None),
             &WorkspaceDraft {
                 id: Some(id("standard")),
                 kind: SyncMode::Server,
@@ -1591,7 +1609,7 @@ mod tests {
 
         let edit = |ws: &str, kind: SyncMode| {
             save(
-                base,
+                &AppContext::for_test(base, None),
                 &WorkspaceDraft {
                     id: Some(id(ws)),
                     kind,
@@ -1616,7 +1634,7 @@ mod tests {
     fn login_binding_the_url_of_a_workspace_with_a_device_identity_keeps_its_server() {
         let scratch = Scratch::new("edit-identity");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let url = "https://ah.example.com";
         let enrolled = created(SyncMode::Server, "Kunde A", Some(url));
         let fresh = created(SyncMode::Server, "Kunde B", Some(url));
@@ -1632,16 +1650,19 @@ mod tests {
             ],
             false,
         );
-        store(&behind(&prefix_of("w-0000000a"), &IDENTITY[..3]));
+        store(&keyring, &behind(&prefix_of("w-0000000a"), &IDENTITY[..3]));
         // What a crash between the writes of an enrollment left: an identity all the same.
-        store(&behind(&prefix_of("w-0000000c"), &["enroll|ca"]));
+        store(&keyring, &behind(&prefix_of("w-0000000c"), &["enroll|ca"]));
         // The identity from before workspaces, which the migrated workspace keeps.
-        store(&behind("", &["enroll|key", "enroll|cert"]));
+        store(&keyring, &behind("", &["enroll|key", "enroll|cert"]));
         // The leaf a reset remembers is none.
-        store(&behind(&prefix_of("w-0000000b"), &["enroll|replaces"]));
+        store(
+            &keyring,
+            &behind(&prefix_of("w-0000000b"), &["enroll|replaces"]),
+        );
         let edit = |ws: &str, name: &str, url: Option<&str>| {
             save(
-                base,
+                &launcher(base, &keyring),
                 &WorkspaceDraft {
                     id: Some(id(ws)),
                     kind: SyncMode::Server,
@@ -1730,7 +1751,9 @@ mod tests {
         let mut edit = draft(SyncMode::Server, "Kunde A", None);
         edit.id = Some(id("standard"));
 
-        let refused = save(base, &edit).unwrap_err().to_string();
+        let refused = save(&AppContext::for_test(base, None), &edit)
+            .unwrap_err()
+            .to_string();
 
         assert!(
             refused.starts_with("the workspace.json of the workspace standard does not load")
@@ -1745,7 +1768,7 @@ mod tests {
     fn save_keeps_the_workspace_url_the_editor_sends_back_as_shown() {
         let scratch = Scratch::new("edit-shown");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let sync = created(
             SyncMode::Sync,
             "Sync",
@@ -1800,7 +1823,7 @@ mod tests {
         // as well.
         for ((ws, before), url) in workspaces.iter().zip(shown) {
             save(
-                base,
+                &launcher(base, &keyring),
                 &WorkspaceDraft {
                     id: Some(id(ws)),
                     kind: before.kind.clone(),
@@ -1822,7 +1845,7 @@ mod tests {
         }
         // A blank URL is none, too.
         save(
-            base,
+            &launcher(base, &keyring),
             &WorkspaceDraft {
                 id: Some(id("w-0000000b")),
                 kind: SyncMode::Server,
@@ -1839,7 +1862,7 @@ mod tests {
     fn save_replaces_a_changed_workspace_url_and_drops_a_blank_one() {
         let scratch = Scratch::new("edit-changed");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let before = created(
             SyncMode::Sync,
             "Sync",
@@ -1849,7 +1872,7 @@ mod tests {
         let edit = |url: Option<&str>| {
             before.store(&dir_of(base, "w-0000000a")).unwrap();
             save(
-                base,
+                &launcher(base, &keyring),
                 &WorkspaceDraft {
                     id: Some(id("w-0000000a")),
                     kind: SyncMode::Sync,
@@ -1879,7 +1902,7 @@ mod tests {
     fn save_checks_the_identity_for_a_changed_workspace_url_as_before() {
         let scratch = Scratch::new("edit-shown-identity");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let enrolled = created(
             SyncMode::Server,
             "Kunde A",
@@ -1899,11 +1922,11 @@ mod tests {
             false,
         );
         for ws in ["w-0000000a", "w-0000000b"] {
-            store(&behind(&prefix_of(ws), &IDENTITY[..3]));
+            store(&keyring, &behind(&prefix_of(ws), &IDENTITY[..3]));
         }
         let edit = |ws: &str, url: Option<&str>| {
             save(
-                base,
+                &launcher(base, &keyring),
                 &WorkspaceDraft {
                     id: Some(id(ws)),
                     kind: SyncMode::Server,
@@ -1982,7 +2005,13 @@ mod tests {
         );
 
         let made: Vec<WorkspaceId> = (0..20)
-            .map(|i| save(base, &draft(SyncMode::Local, &format!("W{i}"), None)).unwrap())
+            .map(|i| {
+                save(
+                    &AppContext::for_test(base, None),
+                    &draft(SyncMode::Local, &format!("W{i}"), None),
+                )
+                .unwrap()
+            })
             .collect();
 
         for (i, made_id) in made.iter().enumerate() {
@@ -2013,15 +2042,15 @@ mod tests {
         // listing clearing the note.
         let threads: Vec<_> = (0..8)
             .map(|t| {
-                let base = base.clone();
+                let ctx = AppContext::for_test(&base, None);
                 std::thread::spawn(move || {
                     let mut made = Vec::new();
                     for i in 0..5 {
                         if t % 2 == 0 {
                             let name = format!("W{t}-{i}");
-                            made.push(save(&base, &draft(SyncMode::Local, &name, None)).unwrap());
+                            made.push(save(&ctx, &draft(SyncMode::Local, &name, None)).unwrap());
                         } else {
-                            list(&base).unwrap();
+                            list(ctx.base()).unwrap();
                         }
                     }
                     made
@@ -2210,8 +2239,12 @@ mod tests {
         edit.id = Some(id("standard"));
 
         assert!(list(base).is_err());
-        assert!(save(base, &draft(SyncMode::Local, "Kunde A", None)).is_err());
-        assert!(save(base, &edit).is_err());
+        assert!(save(
+            &AppContext::for_test(base, None),
+            &draft(SyncMode::Local, "Kunde A", None)
+        )
+        .is_err());
+        assert!(save(&AppContext::for_test(base, None), &edit).is_err());
         assert!(drop_orphans(base).is_err());
 
         assert!(
@@ -2772,17 +2805,22 @@ mod tests {
             .collect()
     }
 
-    /// Stores a value under each of `keys`.
-    fn store(keys: &[String]) {
+    /// The launcher in `base` with the keyring `keyring`.
+    fn launcher(base: &Path, keyring: &MemoryKeyring) -> AppContext {
+        AppContext::with_secrets(base, None, keyring.clone())
+    }
+
+    /// Stores a value in `keyring` under each of `keys`.
+    fn store(keyring: &MemoryKeyring, keys: &[String]) {
         for key in keys {
-            keyring_store::set(key, "secret").unwrap();
+            keyring.set(key, "secret").unwrap();
         }
     }
 
-    /// Those of `keys` the keyring holds.
-    fn held_keys(keys: &[String]) -> Vec<String> {
+    /// Those of `keys` that `keyring` holds.
+    fn held_keys(keyring: &MemoryKeyring, keys: &[String]) -> Vec<String> {
         keys.iter()
-            .filter(|key| keyring_store::get(key).is_some())
+            .filter(|key| keyring.get(key).is_some())
             .cloned()
             .collect()
     }
@@ -2841,24 +2879,42 @@ mod tests {
         }
     }
 
-    /// What the purge child of a delete does (`main.rs`): its start, then the purge in its
-    /// workspace, with the lock held throughout.
-    fn purge_child(
+    /// The start of the purge child of a delete (`main.rs`) with the keyring `keyring`: its
+    /// process, which holds the lock, and its `workspace.json`.
+    fn purge_start(
         base: &Path,
+        local_base: &Path,
+        keyring: &MemoryKeyring,
         ws: &str,
-        revoke: impl FnOnce(&str) -> ResetOutcome,
-    ) -> Result<ResetOutcome, AppError> {
+    ) -> (AppContext, Option<Meta>) {
         let (held, meta) = match startup(workspace::Mode::Purge(id(ws)), base, acquire) {
             workspace::Plan::Purge(held, meta) => (held, meta),
             other => panic!("expected the purge of {ws}, got {other:?}"),
         };
-        let _entered = workspace::enter(held.workspace.clone());
-        purge(base, base, meta.as_ref(), |url| Ok(revoke(url)))
+        let ctx = AppContext::new(
+            Some(held),
+            base.to_path_buf(),
+            local_base.to_path_buf(),
+            Arc::new(keyring.clone()),
+        );
+        (ctx, meta)
+    }
+
+    /// What the purge child does: its start, then the purge in its workspace, with the lock held
+    /// throughout.
+    fn purge_child(
+        base: &Path,
+        keyring: &MemoryKeyring,
+        ws: &str,
+        revoke: impl FnOnce(&str) -> ResetOutcome,
+    ) -> Result<ResetOutcome, AppError> {
+        let (ctx, meta) = purge_start(base, base, keyring, ws);
+        purge(&ctx, meta.as_ref(), |url| Ok(revoke(url)))
     }
 
     #[test]
     fn purge_removes_the_directory_in_the_local_base_too() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let (scratch, local) = (Scratch::new("purge-roaming"), Scratch::new("purge-local"));
         let base = &scratch.0;
         install_two(base);
@@ -2867,16 +2923,9 @@ mod tests {
             fs::create_dir_all(&run).unwrap();
             fs::write(run.join("visitor.toml"), "token").unwrap();
         }
-        let (held, meta) = match startup(workspace::Mode::Purge(id("w-0a1b2c3d")), base, acquire) {
-            workspace::Plan::Purge(held, meta) => (held, meta),
-            other => panic!("expected the purge, got {other:?}"),
-        };
-        let _entered = workspace::enter(held.workspace.clone());
+        let (ctx, meta) = purge_start(base, &local.0, &keyring, "w-0a1b2c3d");
 
-        purge(base, &local.0, meta.as_ref(), |_| {
-            Ok(ResetOutcome::NotEnrolled)
-        })
-        .unwrap();
+        purge(&ctx, meta.as_ref(), |_| Ok(ResetOutcome::NotEnrolled)).unwrap();
 
         assert_eq!(workspace_dirs(base), ["standard"]);
         assert_eq!(workspace_dirs(&local.0), ["standard"]);
@@ -2891,7 +2940,7 @@ mod tests {
     fn purge_of_a_server_workspace_revokes_its_device_then_leaves_nothing_of_it() {
         let scratch = Scratch::new("purge-server");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -2926,8 +2975,8 @@ mod tests {
             vec!["tofu|cert|ah.example.com:443".to_string()],
         ]
         .concat();
-        store(&own);
-        store(&others);
+        store(&keyring, &own);
+        store(&keyring, &others);
         write_port_map(
             base,
             &[
@@ -2940,11 +2989,12 @@ mod tests {
         let registry = registry_bytes(base);
         let mut asked = Vec::new();
 
-        let outcome = purge_child(base, "w-0a1b2c3d", |url| {
+        let outcome = purge_child(base, &keyring, "w-0a1b2c3d", |url| {
             // The certificate proves which device to revoke: it is still there, and no
             // process can open the workspace meanwhile.
-            assert!(
-                enrollment::is_enrolled().unwrap(),
+            assert_eq!(
+                held_keys(&keyring, &own),
+                own,
                 "the identity went before the revoke"
             );
             assert!(is_open(&lock_of(base, "w-0a1b2c3d")).unwrap());
@@ -2955,8 +3005,8 @@ mod tests {
 
         assert_eq!(outcome, ResetOutcome::Revoked);
         assert_eq!(asked, ["https://ah.example.com"]);
-        assert_eq!(held_keys(&own), Vec::<String>::new());
-        assert_eq!(held_keys(&others), others);
+        assert_eq!(held_keys(&keyring, &own), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &others), others);
         assert_eq!(port_owners(base), ["standard", "w-4e5f6a7b"]);
         assert_eq!(workspace_dirs(base), ["standard", "w-4e5f6a7b"]);
         // The launcher takes it out of the registry once the purge said how it went.
@@ -2967,7 +3017,7 @@ mod tests {
     fn a_revoke_that_fails_stops_the_purge_before_anything_goes() {
         let scratch = Scratch::new("purge-revoke-fails");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[(
@@ -2979,15 +3029,11 @@ mod tests {
         let prefix = prefix_of("w-0a1b2c3d");
         let own = [behind(&prefix, &IDENTITY), behind(&prefix, &RDP)].concat();
         index(base, "w-0a1b2c3d", &behind(&prefix, &RDP));
-        store(&own);
+        store(&keyring, &own);
         write_port_map(base, &[("w-0a1b2c3d", "ssh", 23000)]);
-        let (held, meta) = match startup(workspace::Mode::Purge(id("w-0a1b2c3d")), base, acquire) {
-            workspace::Plan::Purge(held, meta) => (held, meta),
-            other => panic!("expected the purge, got {other:?}"),
-        };
-        let _entered = workspace::enter(held.workspace.clone());
+        let (ctx, meta) = purge_start(base, base, &keyring, "w-0a1b2c3d");
 
-        let error = purge(base, base, meta.as_ref(), |_| {
+        let error = purge(&ctx, meta.as_ref(), |_| {
             Err(AppError::Keyring(
                 "deleting it on this device failed".into(),
             ))
@@ -3000,7 +3046,7 @@ mod tests {
             error.contains("deleting it on this device failed"),
             "{error}"
         );
-        assert_eq!(held_keys(&own), own);
+        assert_eq!(held_keys(&keyring, &own), own);
         assert_eq!(port_owners(base), ["w-0a1b2c3d"]);
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
@@ -3039,7 +3085,7 @@ mod tests {
         ] {
             let scratch = Scratch::new("purge-no-server");
             let base = &scratch.0;
-            let _keyring = keyring_store::memory();
+            let keyring = MemoryKeyring::default();
             install(
                 base,
                 &[
@@ -3062,21 +3108,21 @@ mod tests {
                 own.extend(behind(&prefix, &IDENTITY));
             }
             let others = [behind("", &IDENTITY), behind("", &RDP)].concat();
-            store(&own);
-            store(&others);
+            store(&keyring, &own);
+            store(&keyring, &others);
             write_port_map(
                 base,
                 &[("w-0a1b2c3d", "ssh", 23000), ("standard", "ssh", 6000)],
             );
 
             assert_eq!(
-                purge_child(base, "w-0a1b2c3d", no_revoke).unwrap(),
+                purge_child(base, &keyring, "w-0a1b2c3d", no_revoke).unwrap(),
                 expected,
                 "{case}"
             );
 
-            assert_eq!(held_keys(&own), Vec::<String>::new(), "{case}");
-            assert_eq!(held_keys(&others), others, "{case}");
+            assert_eq!(held_keys(&keyring, &own), Vec::<String>::new(), "{case}");
+            assert_eq!(held_keys(&keyring, &others), others, "{case}");
             assert_eq!(port_owners(base), ["standard"], "{case}");
             assert_eq!(workspace_dirs(base), ["standard"], "{case}");
         }
@@ -3086,23 +3132,23 @@ mod tests {
     fn purge_without_a_server_to_ask_deletes_a_damaged_identity_too() {
         let scratch = Scratch::new("purge-damaged");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let made = created(SyncMode::Server, "Kunde A", None);
         install(base, &[("w-0a1b2c3d", made)], false);
         let own = behind(&prefix_of("w-0a1b2c3d"), &IDENTITY);
-        store(&own);
-        keyring_store::set(&own[0], keyring_store::REFUSED).unwrap();
+        store(&keyring, &own);
+        keyring.set(&own[0], keyring_store::REFUSED).unwrap();
         // One that cannot be read now may be read later: nothing goes.
-        purge_child(base, "w-0a1b2c3d", no_revoke).unwrap_err();
-        assert_eq!(held_keys(&own), own);
+        purge_child(base, &keyring, "w-0a1b2c3d", no_revoke).unwrap_err();
+        assert_eq!(held_keys(&keyring, &own), own);
 
-        keyring_store::set(&own[0], keyring_store::DAMAGED).unwrap();
+        keyring.set(&own[0], keyring_store::DAMAGED).unwrap();
 
         assert_eq!(
-            purge_child(base, "w-0a1b2c3d", no_revoke).unwrap(),
+            purge_child(base, &keyring, "w-0a1b2c3d", no_revoke).unwrap(),
             ResetOutcome::Unreadable
         );
-        assert_eq!(held_keys(&own), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &own), Vec::<String>::new());
         assert_eq!(workspace_dirs(base), Vec::<String>::new());
     }
 
@@ -3110,7 +3156,7 @@ mod tests {
     fn purge_of_a_migrated_server_workspace_revokes_and_hands_its_rdp_keys_to_the_last_one() {
         let scratch = Scratch::new("purge-migrated");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3134,9 +3180,9 @@ mod tests {
         index(base, "lokal", std::slice::from_ref(&of_lokal));
         let prefix = prefix_of("w-0a1b2c3d");
         let of_created = [behind(&prefix, &IDENTITY), behind(&prefix, &RDP)].concat();
-        store(&identity);
-        store(&[of_standard.clone(), of_lokal.clone()]);
-        store(&of_created);
+        store(&keyring, &identity);
+        store(&keyring, &[of_standard.clone(), of_lokal.clone()]);
+        store(&keyring, &of_created);
         write_port_map(
             base,
             &[
@@ -3149,7 +3195,7 @@ mod tests {
 
         // `lokal` has no server, so the identity is the server workspace's alone; its RDP
         // password may be `lokal`'s too.
-        let outcome = purge_child(base, "standard", |url| {
+        let outcome = purge_child(base, &keyring, "standard", |url| {
             asked.push(url.to_string());
             ResetOutcome::Revoked
         })
@@ -3157,25 +3203,28 @@ mod tests {
 
         assert_eq!(outcome, ResetOutcome::Revoked);
         assert_eq!(asked, ["https://ah.example.com"]);
-        assert_eq!(held_keys(&identity), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &identity), Vec::<String>::new());
         assert_eq!(
-            held_keys(&[of_standard.clone(), of_lokal.clone()]),
+            held_keys(&keyring, &[of_standard.clone(), of_lokal.clone()]),
             [of_standard.clone(), of_lokal.clone()]
         );
         assert_eq!(handed_over(base), std::slice::from_ref(&of_standard));
         assert_private_file(&base.join(HANDED_OVER));
-        assert_eq!(held_keys(&of_created), of_created);
+        assert_eq!(held_keys(&keyring, &of_created), of_created);
         assert_eq!(port_owners(base), ["lokal", "w-0a1b2c3d"]);
         assert_eq!(workspace_dirs(base), ["lokal", "w-0a1b2c3d"]);
 
         // The last migrated workspace deletes its RDP keys and those handed over to it.
         assert_eq!(
-            purge_child(base, "lokal", no_revoke).unwrap(),
+            purge_child(base, &keyring, "lokal", no_revoke).unwrap(),
             ResetOutcome::NotEnrolled
         );
-        assert_eq!(held_keys(&[of_standard, of_lokal]), Vec::<String>::new());
+        assert_eq!(
+            held_keys(&keyring, &[of_standard, of_lokal]),
+            Vec::<String>::new()
+        );
         assert!(!base.join(HANDED_OVER).exists());
-        assert_eq!(held_keys(&of_created), of_created);
+        assert_eq!(held_keys(&keyring, &of_created), of_created);
         assert_eq!(port_owners(base), ["w-0a1b2c3d"]);
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
@@ -3184,7 +3233,7 @@ mod tests {
     fn purge_of_a_migrated_workspace_leaves_the_identity_to_another_one_of_its_installation() {
         let scratch = Scratch::new("purge-same-origin");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3206,20 +3255,20 @@ mod tests {
         let identity = behind("", &IDENTITY);
         let rdp = behind("", &RDP);
         index(base, "standard", &rdp);
-        store(&identity);
-        store(&rdp);
+        store(&keyring, &identity);
+        store(&keyring, &rdp);
 
         assert_eq!(
-            purge_child(base, "standard", no_revoke).unwrap(),
+            purge_child(base, &keyring, "standard", no_revoke).unwrap(),
             ResetOutcome::NotEnrolled
         );
-        assert_eq!(held_keys(&identity), identity);
-        assert_eq!(held_keys(&rdp), rdp);
+        assert_eq!(held_keys(&keyring, &identity), identity);
+        assert_eq!(held_keys(&keyring, &rdp), rdp);
         assert_eq!(handed_over(base), rdp);
 
         // The last one of the installation revokes the device.
         let mut asked = Vec::new();
-        let outcome = purge_child(base, "server", |url| {
+        let outcome = purge_child(base, &keyring, "server", |url| {
             asked.push(url.to_string());
             ResetOutcome::Revoked
         })
@@ -3227,8 +3276,8 @@ mod tests {
 
         assert_eq!(outcome, ResetOutcome::Revoked);
         assert_eq!(asked, ["https://AH.example.com:443/"]);
-        assert_eq!(held_keys(&identity), Vec::<String>::new());
-        assert_eq!(held_keys(&rdp), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &identity), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &rdp), Vec::<String>::new());
         assert!(!base.join(HANDED_OVER).exists());
         assert_eq!(workspace_dirs(base), Vec::<String>::new());
     }
@@ -3277,7 +3326,7 @@ mod tests {
     fn purge_of_the_last_migrated_workspace_revokes_and_deletes_the_keys_without_a_prefix() {
         let scratch = Scratch::new("purge-last-migrated");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3307,11 +3356,11 @@ mod tests {
             vec!["tofu|cert|ah.example.com:443".to_string()],
         ]
         .concat();
-        store(&own);
-        store(&others);
+        store(&keyring, &own);
+        store(&keyring, &others);
         let mut asked = Vec::new();
 
-        let outcome = purge_child(base, "server", |url| {
+        let outcome = purge_child(base, &keyring, "server", |url| {
             asked.push(url.to_string());
             ResetOutcome::Revoked
         })
@@ -3319,9 +3368,9 @@ mod tests {
 
         assert_eq!(outcome, ResetOutcome::Revoked);
         assert_eq!(asked, ["https://ah.example.com"]);
-        assert_eq!(held_keys(&own), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &own), Vec::<String>::new());
         assert!(!base.join(HANDED_OVER).exists());
-        assert_eq!(held_keys(&others), others);
+        assert_eq!(held_keys(&keyring, &others), others);
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
 
@@ -3330,7 +3379,7 @@ mod tests {
         // `lokal`, made by the migration, may be the server workspace: it shares everything.
         let scratch = Scratch::new("purge-shared-broken");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3346,23 +3395,23 @@ mod tests {
         let identity = behind("", &IDENTITY);
         let rdp = behind("", &RDP);
         index(base, "server", &rdp);
-        store(&identity);
-        store(&rdp);
+        store(&keyring, &identity);
+        store(&keyring, &rdp);
 
         assert_eq!(
-            purge_child(base, "server", no_revoke).unwrap(),
+            purge_child(base, &keyring, "server", no_revoke).unwrap(),
             ResetOutcome::NotEnrolled
         );
 
-        assert_eq!(held_keys(&identity), identity);
+        assert_eq!(held_keys(&keyring, &identity), identity);
         assert_eq!(handed_over(base), rdp);
-        assert_eq!(held_keys(&rdp), rdp);
+        assert_eq!(held_keys(&keyring, &rdp), rdp);
         assert_eq!(workspace_dirs(base), ["lokal"]);
 
         // A workspace the launcher made shares nothing, whatever its workspace.json says.
         let scratch = Scratch::new("purge-unshared-broken");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3380,11 +3429,11 @@ mod tests {
         )
         .unwrap();
         index(base, "server", &rdp);
-        store(&identity);
-        store(&rdp);
+        store(&keyring, &identity);
+        store(&keyring, &rdp);
         let mut asked = Vec::new();
 
-        let outcome = purge_child(base, "server", |url| {
+        let outcome = purge_child(base, &keyring, "server", |url| {
             asked.push(url.to_string());
             ResetOutcome::Revoked
         })
@@ -3392,8 +3441,8 @@ mod tests {
 
         assert_eq!(outcome, ResetOutcome::Revoked);
         assert_eq!(asked, ["https://ah.example.com"]);
-        assert_eq!(held_keys(&identity), Vec::<String>::new());
-        assert_eq!(held_keys(&rdp), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &identity), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &rdp), Vec::<String>::new());
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
 
@@ -3406,7 +3455,7 @@ mod tests {
         // `lokal` has no server, so the identity goes, with no server known to ask.
         let scratch = Scratch::new("purge-migrated-broken");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3420,22 +3469,22 @@ mod tests {
         );
         fs::write(dir_of(base, "standard").join("workspace.json"), "{not json").unwrap();
         index(base, "standard", &rdp);
-        store(&identity);
-        store(&rdp);
+        store(&keyring, &identity);
+        store(&keyring, &rdp);
 
         assert_eq!(
-            purge_child(base, "standard", no_revoke).unwrap(),
+            purge_child(base, &keyring, "standard", no_revoke).unwrap(),
             ResetOutcome::LocalOnly
         );
 
-        assert_eq!(held_keys(&identity), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &identity), Vec::<String>::new());
         assert_eq!(handed_over(base), rdp);
         assert_eq!(workspace_dirs(base), ["lokal"]);
 
         // The last migrated workspace, its index empty: the identity is not left behind.
         let scratch = Scratch::new("purge-last-migrated-broken");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3448,14 +3497,14 @@ mod tests {
             false,
         );
         fs::remove_file(dir_of(base, "server").join("workspace.json")).unwrap();
-        store(&identity);
+        store(&keyring, &identity);
 
         assert_eq!(
-            purge_child(base, "server", no_revoke).unwrap(),
+            purge_child(base, &keyring, "server", no_revoke).unwrap(),
             ResetOutcome::LocalOnly
         );
 
-        assert_eq!(held_keys(&identity), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &identity), Vec::<String>::new());
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
 
@@ -3524,7 +3573,7 @@ mod tests {
             let case = format!("{ws} {file} {content}");
             let scratch = Scratch::new("purge-foreign");
             let base = &scratch.0;
-            let _keyring = keyring_store::memory();
+            let keyring = MemoryKeyring::default();
             install(
                 base,
                 &[
@@ -3559,7 +3608,7 @@ mod tests {
                 vec!["tofu|cert|ah.example.com:443".to_string()],
             ]
             .concat();
-            store(&all);
+            store(&keyring, &all);
             write_port_map(
                 base,
                 &[
@@ -3570,12 +3619,14 @@ mod tests {
             );
             let registry = registry_bytes(base);
 
-            let error = purge_child(base, ws, no_revoke).unwrap_err().to_string();
+            let error = purge_child(base, &keyring, ws, no_revoke)
+                .unwrap_err()
+                .to_string();
 
             // The file and what is wrong with it, never a value from it.
             assert!(error.contains(file), "{case}: {error}");
             assert!(!error.contains("geheim"), "{case}: {error}");
-            assert_eq!(held_keys(&all), all, "{case}");
+            assert_eq!(held_keys(&keyring, &all), all, "{case}");
             assert_eq!(
                 port_owners(base),
                 ["server", "w-0a1b2c3d", "w-4e5f6a7b"],
@@ -3599,7 +3650,7 @@ mod tests {
             let case = format!("with keys to hand over: {with_keys}");
             let scratch = Scratch::new("purge-hand-over-unreadable");
             let base = &scratch.0;
-            let _keyring = keyring_store::memory();
+            let keyring = MemoryKeyring::default();
             install(
                 base,
                 &[
@@ -3616,15 +3667,15 @@ mod tests {
             if with_keys {
                 index(base, "standard", &rdp);
             }
-            store(&identity);
-            store(&rdp);
+            store(&keyring, &identity);
+            store(&keyring, &rdp);
             let broken = "{not json";
             fs::write(base.join(HANDED_OVER), broken).unwrap();
             write_port_map(base, &[("standard", "ssh", 6000), ("lokal", "ssh", 23000)]);
             let registry = registry_bytes(base);
             let mut asked = Vec::new();
 
-            let purged = purge_child(base, "standard", |url| {
+            let purged = purge_child(base, &keyring, "standard", |url| {
                 asked.push(url.to_string());
                 ResetOutcome::Revoked
             });
@@ -3633,7 +3684,7 @@ mod tests {
                 let error = purged.unwrap_err().to_string();
                 assert!(error.contains(HANDED_OVER), "{case}: {error}");
                 assert_eq!(asked, Vec::<String>::new(), "{case}: revoked");
-                assert_eq!(held_keys(&identity), identity, "{case}");
+                assert_eq!(held_keys(&keyring, &identity), identity, "{case}");
                 assert!(
                     dir_of(base, "standard").join("secrets.json").exists(),
                     "{case}"
@@ -3644,12 +3695,16 @@ mod tests {
                 // Nothing to hand over: the file is not read, and the purge goes through.
                 assert_eq!(purged.unwrap(), ResetOutcome::Revoked, "{case}");
                 assert_eq!(asked, ["https://ah.example.com"], "{case}");
-                assert_eq!(held_keys(&identity), Vec::<String>::new(), "{case}");
+                assert_eq!(
+                    held_keys(&keyring, &identity),
+                    Vec::<String>::new(),
+                    "{case}"
+                );
                 assert_eq!(port_owners(base), ["lokal"], "{case}");
                 assert_eq!(workspace_dirs(base), ["lokal"], "{case}");
             }
             // Never a key of another workspace: the RDP key may be `lokal`'s.
-            assert_eq!(held_keys(&rdp), rdp, "{case}");
+            assert_eq!(held_keys(&keyring, &rdp), rdp, "{case}");
             assert_eq!(
                 fs::read_to_string(base.join(HANDED_OVER)).unwrap(),
                 broken,
@@ -3664,7 +3719,7 @@ mod tests {
         for broken in [Some("{not json"), None] {
             let scratch = Scratch::new("purge-broken-meta");
             let base = &scratch.0;
-            let _keyring = keyring_store::memory();
+            let keyring = MemoryKeyring::default();
             install(
                 base,
                 &[
@@ -3689,8 +3744,8 @@ mod tests {
             index(base, "w-0a1b2c3d", &behind(&prefix, &RDP));
             // The launcher made it: keys without a prefix are never its own.
             let others = [behind("", &IDENTITY), behind("", &RDP)].concat();
-            store(&own);
-            store(&others);
+            store(&keyring, &own);
+            store(&keyring, &others);
             write_port_map(
                 base,
                 &[("standard", "ssh", 6000), ("w-0a1b2c3d", "ssh", 23000)],
@@ -3698,13 +3753,17 @@ mod tests {
 
             // Its server is not known: the identity goes here only.
             assert_eq!(
-                purge_child(base, "w-0a1b2c3d", no_revoke).unwrap(),
+                purge_child(base, &keyring, "w-0a1b2c3d", no_revoke).unwrap(),
                 ResetOutcome::LocalOnly,
                 "{broken:?}"
             );
 
-            assert_eq!(held_keys(&own), Vec::<String>::new(), "{broken:?}");
-            assert_eq!(held_keys(&others), others, "{broken:?}");
+            assert_eq!(
+                held_keys(&keyring, &own),
+                Vec::<String>::new(),
+                "{broken:?}"
+            );
+            assert_eq!(held_keys(&keyring, &others), others, "{broken:?}");
             assert_eq!(port_owners(base), ["standard"], "{broken:?}");
             assert_eq!(workspace_dirs(base), ["standard"], "{broken:?}");
         }
@@ -3714,7 +3773,7 @@ mod tests {
     fn a_purge_that_stops_on_the_way_runs_again() {
         let scratch = Scratch::new("purge-again");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[(
@@ -3726,22 +3785,22 @@ mod tests {
         let prefix = prefix_of("w-0a1b2c3d");
         let own = [behind(&prefix, &IDENTITY), behind(&prefix, &RDP)].concat();
         index(base, "w-0a1b2c3d", &behind(&prefix, &RDP));
-        store(&own);
+        store(&keyring, &own);
         write_port_map(base, &[("w-0a1b2c3d", "ssh", 23000)]);
         // The port map cannot be locked: the purge stops after the keys.
         let blocker = base.join("port-registry.lock");
         fs::create_dir(&blocker).unwrap();
 
-        let first = purge_child(base, "w-0a1b2c3d", |_| ResetOutcome::Revoked);
+        let first = purge_child(base, &keyring, "w-0a1b2c3d", |_| ResetOutcome::Revoked);
 
         assert!(first.is_err(), "{first:?}");
-        assert_eq!(held_keys(&own), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &own), Vec::<String>::new());
         assert!(!dir_of(base, "w-0a1b2c3d").join("secrets.json").exists());
         assert!(dir_of(base, "w-0a1b2c3d").exists());
 
         fs::remove_dir(&blocker).unwrap();
         // Nothing is left to revoke now, as the real reset finds.
-        let again = purge_child(base, "w-0a1b2c3d", |_| ResetOutcome::NotEnrolled);
+        let again = purge_child(base, &keyring, "w-0a1b2c3d", |_| ResetOutcome::NotEnrolled);
 
         assert_eq!(again.unwrap(), ResetOutcome::NotEnrolled);
         assert_eq!(port_owners(base), Vec::<String>::new());
@@ -3768,7 +3827,7 @@ mod tests {
     fn purge_goes_by_the_id_when_the_directory_is_gone() {
         let scratch = Scratch::new("purge-no-dir");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[("standard", meta(SyncMode::Local, "Standard", None))],
@@ -3781,20 +3840,20 @@ mod tests {
         registry.store(base).unwrap();
         let own = behind(&prefix_of("w-0a1b2c3d"), &IDENTITY);
         let others = [behind("", &IDENTITY), behind("", &RDP)].concat();
-        store(&own);
-        store(&others);
+        store(&keyring, &own);
+        store(&keyring, &others);
         write_port_map(
             base,
             &[("standard", "ssh", 6000), ("w-0a1b2c3d", "ssh", 23000)],
         );
 
         assert_eq!(
-            purge_child(base, "w-0a1b2c3d", no_revoke).unwrap(),
+            purge_child(base, &keyring, "w-0a1b2c3d", no_revoke).unwrap(),
             ResetOutcome::LocalOnly
         );
 
-        assert_eq!(held_keys(&own), Vec::<String>::new());
-        assert_eq!(held_keys(&others), others);
+        assert_eq!(held_keys(&keyring, &own), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &others), others);
         assert_eq!(port_owners(base), ["standard"]);
         assert_eq!(
             workspace_dirs(base),
@@ -3848,7 +3907,7 @@ mod tests {
     fn workspace_keys_a_key_a_migrated_workspace_takes_over_goes_with_the_last_one() {
         let scratch = Scratch::new("purge-taken-over");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -3865,15 +3924,15 @@ mod tests {
         let legacy = "rdp|192.0.2.10|3390|admin|corp".to_string();
         let taken = "rdp|c1|192.0.2.10|3390|admin|corp".to_string();
         let of_created = behind(&prefix_of("w-0a1b2c3d"), &RDP);
-        store(std::slice::from_ref(&legacy));
-        store(&of_created);
+        store(&keyring, std::slice::from_ref(&legacy));
+        store(&keyring, &of_created);
         {
-            let _standard = workspace::enter(migrated("standard"));
-            let loaded = load_password_keyring(base, &rdp_connection("c1", "192.0.2.10", 3390));
+            let ctx = AppContext::with_secrets(base, Some(migrated("standard")), keyring.clone());
+            let loaded = load_password_keyring(&ctx, &rdp_connection("c1", "192.0.2.10", 3390));
             assert_eq!(loaded.unwrap().as_deref(), Some("secret"));
         }
         assert_eq!(
-            held_keys(&[legacy.clone(), taken.clone()]),
+            held_keys(&keyring, &[legacy.clone(), taken.clone()]),
             std::slice::from_ref(&taken)
         );
         let index: serde_json::Value = serde_json::from_slice(
@@ -3883,16 +3942,16 @@ mod tests {
         assert_eq!(index, serde_json::json!({ "keys": [taken] }));
 
         // `lokal` may load it as well: the purge of `standard` hands it over.
-        purge_child(base, "standard", |_| ResetOutcome::Revoked).unwrap();
+        purge_child(base, &keyring, "standard", |_| ResetOutcome::Revoked).unwrap();
         assert_eq!(
-            held_keys(std::slice::from_ref(&taken)),
+            held_keys(&keyring, std::slice::from_ref(&taken)),
             std::slice::from_ref(&taken)
         );
         assert_eq!(handed_over(base), std::slice::from_ref(&taken));
 
-        purge_child(base, "lokal", no_revoke).unwrap();
-        assert_eq!(held_keys(&[taken]), Vec::<String>::new());
-        assert_eq!(held_keys(&of_created), of_created);
+        purge_child(base, &keyring, "lokal", no_revoke).unwrap();
+        assert_eq!(held_keys(&keyring, &[taken]), Vec::<String>::new());
+        assert_eq!(held_keys(&keyring, &of_created), of_created);
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
 
@@ -3902,7 +3961,7 @@ mod tests {
             let case = format!("workspace.json loads: {meta_loads}");
             let scratch = Scratch::new("purge-unindexed");
             let base = &scratch.0;
-            let _keyring = keyring_store::memory();
+            let keyring = MemoryKeyring::default();
             install(
                 base,
                 &[
@@ -3956,13 +4015,17 @@ mod tests {
                 ),
                 "tofu|cert|ah.example.com:443".to_string(),
             ];
-            store(&unindexed);
-            store(&others);
+            store(&keyring, &unindexed);
+            store(&keyring, &others);
 
-            purge_child(base, "server", |_| ResetOutcome::Revoked).unwrap();
+            purge_child(base, &keyring, "server", |_| ResetOutcome::Revoked).unwrap();
 
-            assert_eq!(held_keys(&unindexed), Vec::<String>::new(), "{case}");
-            assert_eq!(held_keys(&others), others, "{case}");
+            assert_eq!(
+                held_keys(&keyring, &unindexed),
+                Vec::<String>::new(),
+                "{case}"
+            );
+            assert_eq!(held_keys(&keyring, &others), others, "{case}");
             assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"], "{case}");
         }
     }
@@ -3972,7 +4035,7 @@ mod tests {
     {
         let scratch = Scratch::new("purge-unindexed-shared");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[
@@ -4007,32 +4070,33 @@ mod tests {
         let own_of_lokal = "rdp|c5|192.0.2.50|3389|admin|corp".to_string();
         // No connection names it.
         let other = "rdp|192.0.2.99|3389|admin|corp".to_string();
-        store(&keys);
-        store(&[own_of_lokal.clone(), other.clone()]);
+        store(&keyring, &keys);
+        store(&keyring, &[own_of_lokal.clone(), other.clone()]);
 
-        purge_child(base, "standard", |_| ResetOutcome::Revoked).unwrap();
+        purge_child(base, &keyring, "standard", |_| ResetOutcome::Revoked).unwrap();
 
-        assert_eq!(held_keys(&keys), keys);
+        assert_eq!(held_keys(&keyring, &keys), keys);
         assert_eq!(handed_over(base), keys);
         {
             // They may be `lokal`'s: a connection there with the same id loads them.
-            let _lokal = workspace::enter(migrated("lokal"));
+            let ctx = &AppContext::with_secrets(base, Some(migrated("lokal")), keyring.clone());
             assert_eq!(
-                load_password_keyring(base, &of_standard)
-                    .unwrap()
-                    .as_deref(),
+                load_password_keyring(ctx, &of_standard).unwrap().as_deref(),
                 Some("secret")
             );
             assert_eq!(
-                load_password_keyring(base, &of_lokal).unwrap().as_deref(),
+                load_password_keyring(ctx, &of_lokal).unwrap().as_deref(),
                 Some("secret")
             );
         }
 
         // The last migrated workspace deletes them with its own.
-        purge_child(base, "lokal", no_revoke).unwrap();
+        purge_child(base, &keyring, "lokal", no_revoke).unwrap();
         assert_eq!(
-            held_keys(&[keys.as_slice(), &[own_of_lokal, other.clone()]].concat()),
+            held_keys(
+                &keyring,
+                &[keys.as_slice(), &[own_of_lokal, other.clone()]].concat()
+            ),
             [other]
         );
         assert!(!base.join(HANDED_OVER).exists());
@@ -4054,7 +4118,7 @@ mod tests {
             let case = format!("{content} beside another: {beside}");
             let scratch = Scratch::new("purge-connections-unreadable");
             let base = &scratch.0;
-            let _keyring = keyring_store::memory();
+            let keyring = MemoryKeyring::default();
             let mut workspaces = vec![(
                 "server",
                 meta(SyncMode::Server, "Server", Some("https://ah.example.com")),
@@ -4069,12 +4133,12 @@ mod tests {
             fs::write(&path, content).unwrap();
             let all = [behind("", &IDENTITY), behind("", &RDP)].concat();
             index(base, "server", &behind("", &RDP));
-            store(&all);
+            store(&keyring, &all);
             write_port_map(base, &[("server", "ssh", 6000)]);
             let registry = registry_bytes(base);
             let mut asked = Vec::new();
 
-            let error = purge_child(base, "server", |url| {
+            let error = purge_child(base, &keyring, "server", |url| {
                 asked.push(url.to_string());
                 ResetOutcome::Revoked
             })
@@ -4085,7 +4149,7 @@ mod tests {
             assert!(error.contains("connections.json"), "{case}: {error}");
             assert!(!error.contains("geheim"), "{case}: {error}");
             assert_eq!(asked, Vec::<String>::new(), "{case}");
-            assert_eq!(held_keys(&all), all, "{case}");
+            assert_eq!(held_keys(&keyring, &all), all, "{case}");
             assert!(!base.join(HANDED_OVER).exists(), "{case}");
             assert_eq!(port_owners(base), ["server"], "{case}");
             assert_eq!(workspace_dirs(base), dirs, "{case}");
@@ -4109,7 +4173,7 @@ mod tests {
     fn purge_leaves_no_leaf_the_reset_remembers_for_an_enrollment_that_does_not_come() {
         let scratch = Scratch::new("purge-reset");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         // Held, not freed: nobody listens on the port, and no parallel test's server can be
         // handed it.
         let (_reserved, port) = crate::test_tls::refused_port();
@@ -4124,20 +4188,21 @@ mod tests {
         );
         let prefix = prefix_of("w-0a1b2c3d");
         let (cert, key) = leaf();
-        keyring_store::set(&format!("{prefix}enroll|key"), &key).unwrap();
-        keyring_store::set(&format!("{prefix}enroll|cert"), &cert).unwrap();
-        keyring_store::set(&format!("{prefix}enroll|ca"), &cert).unwrap();
+        keyring.set(&format!("{prefix}enroll|key"), &key).unwrap();
+        keyring.set(&format!("{prefix}enroll|cert"), &cert).unwrap();
+        keyring.set(&format!("{prefix}enroll|ca"), &cert).unwrap();
         let replaces = format!("{prefix}enroll|replaces");
 
-        // The real reset, on this thread: the keyring and the workspace are this thread's.
-        let outcome = purge_child(base, "w-0a1b2c3d", |url| {
+        // The real reset, as `main.rs` hands it to the purge.
+        let (ctx, meta) = purge_start(base, base, &keyring, "w-0a1b2c3d");
+        let outcome = purge(&ctx, meta.as_ref(), |url| {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
                 .unwrap();
-            let outcome = runtime.block_on(enrollment::reset_identity(url)).unwrap();
+            let outcome = runtime.block_on(enrollment::reset_identity(&ctx, url));
             assert!(
-                keyring_store::get(&replaces).is_some(),
+                keyring.get(&replaces).is_some(),
                 "the server was out of reach, yet the reset remembered no leaf"
             );
             outcome
@@ -4145,7 +4210,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(outcome, ResetOutcome::LocalOnly);
-        assert_eq!(held_keys(&behind(&prefix, &IDENTITY)), Vec::<String>::new());
+        assert_eq!(
+            held_keys(&keyring, &behind(&prefix, &IDENTITY)),
+            Vec::<String>::new()
+        );
         assert_eq!(workspace_dirs(base), Vec::<String>::new());
     }
 
@@ -4153,7 +4221,7 @@ mod tests {
     fn purge_in_the_launcher_deletes_nothing() {
         let scratch = Scratch::new("purge-launcher");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         install(
             base,
             &[(
@@ -4167,14 +4235,16 @@ mod tests {
             behind(&prefix_of("w-0a1b2c3d"), &IDENTITY),
         ]
         .concat();
-        store(&keys);
+        store(&keyring, &keys);
         write_port_map(base, &[("w-0a1b2c3d", "ssh", 23000)]);
         let meta = Meta::load(&dir_of(base, "w-0a1b2c3d")).unwrap();
 
-        let result = purge(base, base, Some(&meta), |url| Ok(no_revoke(url)));
+        let result = purge(&launcher(base, &keyring), Some(&meta), |url| {
+            Ok(no_revoke(url))
+        });
 
         assert!(matches!(result, Err(AppError::Validation(_))), "{result:?}");
-        assert_eq!(held_keys(&keys), keys);
+        assert_eq!(held_keys(&keyring, &keys), keys);
         assert_eq!(port_owners(base), ["w-0a1b2c3d"]);
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
     }
