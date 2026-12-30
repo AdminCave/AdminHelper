@@ -23,8 +23,10 @@ Review: approve (.ah-out/review/klein-nachlese-49/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/ExceptionDialog.test.ts
 Doku: changelog.d/klein-nachlese-49.md
 
-### T3 — Kommentare: neuer Ort der frps-Funktionen (R-2654)  [ ]
+### T3 — Kommentare: neuer Ort der frps-Funktionen (R-2654)  [x]
 Komponente: scripts · Dateien: docker-compose.yml, scripts/tests/box_serverbox.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @e9e03bad2 2026-12-30T12:07:46+01:00
+Review: approve (.ah-out/review/klein-nachlese-49/T3.verdict.json)
 Änderung: `TOP_KEYS` steht in `frps-supervisor.sh` (geprüft in `frps-supervisor/copy.sh`), `start_frps`/`check_frps` in `frps-supervisor/process.sh`. Nur Kommentare.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: keine (nur Kommentare)

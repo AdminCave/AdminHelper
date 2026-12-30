@@ -144,7 +144,7 @@ step_frps_restart() {
       at="$(sv_file at "$boot" "$seq")"
       log=""
       [ -z "$at" ] || log="$(mb-dc logs --no-color --since "$at" frps 2>/dev/null)"
-      # The supervisor's own lines (frps-supervisor.sh start_frps, check_frps).
+      # The supervisor's own lines (frps-supervisor/process.sh start_frps, check_frps).
       starts="$(grep -cF '[frps-supervisor] frps started from ' <<<"$log")"
       exits="$(grep -cF '[frps-supervisor] frps exited (' <<<"$log")"
       pid_after="$(frps_pid)" || pid_after=""

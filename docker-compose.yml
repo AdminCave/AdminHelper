@@ -769,10 +769,11 @@ networks:
   # frps IS the public edge and needs its published ports.
   # No IP masquerading: frps only accepts connections, and its published ports keep
   # working. It needs no outbound traffic, and the supervisor admits no entries that
-  # would make it connect out (server plugins; TOP_KEYS and the single table
-  # [transport.tls] in frps-supervisor/copy.sh). Packets frps sends itself leave the host
-  # with the container's address, and Docker 28 and later drop packets addressed to a
-  # container from outside its network, answers included (unless the daemon runs with
+  # would make it connect out (server plugins; TOP_KEYS in frps-supervisor.sh and
+  # the single table [transport.tls], both checked in frps-supervisor/copy.sh). Packets
+  # frps sends itself leave the host with the container's address, and Docker 28 and later
+  # drop packets addressed to a container from outside its network, answers included
+  # (unless the daemon runs with
   # allow-direct-routing or the network in gateway mode nat-unprotected or routed): no
   # connection beyond the host comes about. Services of the host itself stay reachable
   # from this network.
