@@ -170,21 +170,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // warn >= crit sanity hint. nvme_spare is excluded on purpose: lower is
   // worse there, warn > crit is the CORRECT configuration.
-  const WARN_CRIT_PAIRS: { warn: string; crit: string; label: string }[] = [
+  // `label` is the same word in both languages, `labelKey` is not.
+  const WARN_CRIT_PAIRS: { warn: string; crit: string; label?: string; labelKey?: string }[] = [
     { warn: 'cpu_warn', crit: 'cpu_crit', label: 'CPU' },
     { warn: 'memory_warn', crit: 'memory_crit', label: 'RAM' },
     { warn: 'swap_warn', crit: 'swap_crit', label: 'Swap' },
-    { warn: 'disk_warn', crit: 'disk_crit', label: 'Disk' },
+    { warn: 'disk_warn', crit: 'disk_crit', labelKey: 'monitoring.checkCfg.pair.disk' },
     { warn: 'inode_warn', crit: 'inode_crit', label: 'Inodes' },
-    { warn: 'load_warn', crit: 'load_crit', label: 'Load' },
-    { warn: 'temp_warn', crit: 'temp_crit', label: 'Temp' },
-    { warn: 'capacity_warn', crit: 'capacity_crit', label: 'Capacity' },
+    { warn: 'load_warn', crit: 'load_crit', labelKey: 'monitoring.checkCfg.pair.load' },
+    { warn: 'temp_warn', crit: 'temp_crit', labelKey: 'monitoring.checkCfg.pair.temp' },
+    { warn: 'capacity_warn', crit: 'capacity_crit', labelKey: 'monitoring.checkCfg.pair.capacity' },
     { warn: 'reallocated_warn', crit: 'reallocated_crit', label: 'Reallocated' },
     { warn: 'pending_warn', crit: 'pending_crit', label: 'Pending' },
-    { warn: 'nvme_used_warn', crit: 'nvme_used_crit', label: 'NVMe used' },
-    { warn: 'temp_hdd_warn', crit: 'temp_hdd_crit', label: 'Temp HDD' },
-    { warn: 'temp_ssd_warn', crit: 'temp_ssd_crit', label: 'Temp SSD' },
-    { warn: 'temp_nvme_warn', crit: 'temp_nvme_crit', label: 'Temp NVMe' },
+    {
+      warn: 'nvme_used_warn',
+      crit: 'nvme_used_crit',
+      labelKey: 'monitoring.checkCfg.pair.nvmeUsed',
+    },
+    { warn: 'temp_hdd_warn', crit: 'temp_hdd_crit', labelKey: 'monitoring.checkCfg.pair.tempHdd' },
+    { warn: 'temp_ssd_warn', crit: 'temp_ssd_crit', labelKey: 'monitoring.checkCfg.pair.tempSsd' },
+    {
+      warn: 'temp_nvme_warn',
+      crit: 'temp_nvme_crit',
+      labelKey: 'monitoring.checkCfg.pair.tempNvme',
+    },
   ];
 
   let thresholdWarnings = $derived(
@@ -192,7 +201,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const w = config[pair.warn];
       const c = config[pair.crit];
       return typeof w === 'number' && typeof c === 'number' && w >= c;
-    }).map((pair) => pair.label),
+    }).map((pair) => (pair.labelKey ? $t(pair.labelKey) : pair.label)),
   );
 
   // ── Central checks (R-1224) ────────────────────────────────────────────────

@@ -771,13 +771,6 @@ body {
   color: var(--text-muted);
 }
 
-/* ── Editor / Modal Overlays ───────────────────────────────────────── */
-.panel-actions {
-  display: flex;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-
 /* ── Forms ──────────────────────────────────────────────────────────── */
 .form-grid {
   margin-top: var(--sp-4);

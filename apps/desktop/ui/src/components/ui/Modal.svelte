@@ -15,6 +15,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // first) — without this check, Escape under a stacked ConfirmDialog would
   // close the editor modal underneath and leave the dialog orphaned.
   const modalStack: symbol[] = [];
+  // Where each panel's focus goes back to, nearest first. A dialog that replaces another one
+  // takes focus from a field that is gone by the time it closes, so it inherits that list.
+  const origins = new WeakMap<Element, Element[]>();
 
   const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), ' +
@@ -66,7 +69,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const instance = Symbol();
   const uid = $props.id();
   let panel: HTMLElement | undefined = $state();
-  let returnTo: Element | null = null;
+  let returnTo: Element[] = [];
+  let openedOver: Element | null | undefined;
 
   function focusables(): HTMLElement[] {
     return panel ? reachable(panel) : [];
@@ -141,7 +145,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // Remember who had focus before the dialog took it; runs before the panel mounts.
   $effect.pre(() => {
-    if (open) returnTo = document.activeElement;
+    if (!open) return;
+    const at = document.activeElement;
+    const over = at?.closest('.modal-panel');
+    returnTo = at ? [at, ...((over && origins.get(over)) || [])] : [];
+    openedOver = over;
   });
 
   // Initial focus: the first field of the body, else its first control, then footer, then the header close
@@ -159,8 +167,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       (pick('.modal-body') ?? pick('.modal-footer') ?? focusables()[0] ?? el).focus();
     }
     const back = returnTo;
+    origins.set(el, back);
+    const under = openedOver;
     return () => {
-      if (back instanceof HTMLElement && back.isConnected) back.focus();
+      // While the dialog this one opened over is still there, never back to the page behind it.
+      const to = back.find(
+        (c) => c.isConnected && (!under?.isConnected || c.closest('.modal-panel')),
+      );
+      if (to instanceof HTMLElement) to.focus();
     };
   });
 

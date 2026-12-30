@@ -22,6 +22,7 @@ vi.mock('uplot', () => ({
 import { render, cleanup, waitFor } from '@testing-library/svelte';
 import type { MonitoringMetricsResponse } from '$lib/api/types';
 import MonChart from './MonChart.svelte';
+import { setLanguage } from '$lib/i18n';
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
@@ -62,6 +63,12 @@ async function optsFor(metrics: MonitoringMetricsResponse): Promise<Options> {
 }
 
 describe('MonChart', () => {
+  it('numbers a series without a name in the language of the app', async () => {
+    setLanguage('de');
+    const opts = await optsFor(data([['']]));
+    expect(opts.series[1].label).toBe('Reihe 1');
+  });
+
   it('puts a temperature on its own °C axis without the 100 limit', async () => {
     const opts = await optsFor(
       data([['monitor_agent_cpu_percent_value'], ['monitor_agent_temp_value', 'cpu']]),

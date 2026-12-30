@@ -55,7 +55,7 @@ describe('ConnectionEditor last used', () => {
     await tick();
 
     const value = container.querySelector<HTMLElement>('[data-testid="editor-last-used"]')!;
-    expect(value.textContent?.trim()).toBe(new Date(LAST_USED).toLocaleString());
+    expect(value.textContent?.trim()).toBe(new Date(LAST_USED).toLocaleString('en-GB'));
     const label = value.previousElementSibling as HTMLElement;
     expect(label.textContent).toBe(tNow('editor.field.lastUsed'));
     expect(getComputedStyle(label).textTransform).toBe('uppercase');

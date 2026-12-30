@@ -15,8 +15,9 @@ eines Checks und die Zeit-Helfer stehen doppelt da, Zahlfelder springen beim Lee
 ## Ziel und Nicht-Ziele
 
 - Alle Formular-Dialoge laufen über `ui/Modal.svelte`; jedes Löschen fragt über `confirmDialog`.
-- Ein Formular entsteht je Öffnen neu und liest seine Werte einmal, wie `SettingsDialog` heute. Karten der
-  Vorlagen haben eine stabile Kennung als Key.
+- Ein Formular entsteht je Öffnen neu und liest seine Werte einmal, wie `SettingsDialog` heute. Ausnahme: der
+  Workspace-Editor bleibt im Picker montiert und füllt sein Formular beim Öffnen per Effekt. Karten der Vorlagen haben
+  eine stabile Kennung als Key.
 - Beide Editoren einer Verbindung prüfen gleich (Name, Host oder http(s)-URL, Port 1–65535).
 - `CheckDefFields.svelte` trägt die gemeinsamen Felder von Check und Vorlage, ein Modul die Zeit-Helfer.
 - Ein geleertes Zahlfeld bleibt leer und wird beim Speichern bemängelt; ein Fehler steht am Feld, der Toast bleibt.

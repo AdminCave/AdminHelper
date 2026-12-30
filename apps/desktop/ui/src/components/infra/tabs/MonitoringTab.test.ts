@@ -570,3 +570,18 @@ describe('MonitoringTab load error (R-2071)', () => {
     expect(mocks.fetchStatus).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('MonitoringTab maintenance', () => {
+  it('writes the dates of a one-off window in the language of the app', async () => {
+    mocks.fetchMaintenance.mockResolvedValueOnce([
+      { id: 'w1', kind: 'once', startsAt: '2026-03-04T05:06:07', endsAt: '2026-03-05T05:06:07' },
+    ]);
+    setLanguage('en');
+    try {
+      const { container } = mount();
+      await waitFor(() => expect(container.textContent).toContain('04/03/2026'));
+    } finally {
+      setLanguage('de');
+    }
+  });
+});
