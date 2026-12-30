@@ -1,0 +1,12 @@
+# klein-nachlese-51 — Task-Ledger
+Status: geplant · Branch: feature/klein-nachlese-51 · Review: am Ende
+Spec: docs/features/klein-nachlese-51.md (Roadmap R-2649)
+Heavy: none — nur Server-Tests
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Nits an den Server-Tests (R-2649)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_monitoring_proxy_audit.py, apps/server/tests/test_frps_policy_live.py, apps/server/tests/test_openapi_string_bounds.py, apps/server/tests/test_scheduler_reconcile.py, apps/server/tests/test_update_null_matrix.py
+Änderung: Genauer Statuscode im Audit-Test, Gegenprobe zur Visitor-Konfiguration mit Grund der Ablehnung, Formate-Kommentar berichtigen (und die unbegrenzten Formate aus der Ausnahme nehmen, wenn kein Feld daran hängt), Scheduler-Shutdown begründen, in der Null-Matrix optionale Felder beim Anlegen füllen und die Incident-Stummschaltung ergänzen.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_proxy_audit.py tests/test_frps_policy_live.py tests/test_openapi_string_bounds.py tests/test_scheduler_reconcile.py tests/test_update_null_matrix.py
+Doku: keine (nur Tests)
