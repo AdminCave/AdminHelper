@@ -60,10 +60,12 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts
 Doku: keine (interne Prüfliste)
 Abhängt von: T1, T3
 
-### T6 — R-0712, R-0729: frpc.rs und enrollment.rs teilen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/config.rs, apps/desktop/src-tauri/src/frpc/files.rs, apps/desktop/src-tauri/src/frpc/process.rs, apps/desktop/src-tauri/src/frpc/reconcile.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/csr.rs, apps/desktop/src-tauri/src/enrollment/client.rs, apps/desktop/src-tauri/src/enrollment/export.rs, apps/desktop/src-tauri/src/enrollment/identity.rs, apps/desktop/src-tauri/src/enrollment/reset.rs, apps/desktop/src-tauri/src/enrollment/renew.rs, apps/desktop/src-tauri/src/enrollment/tests.rs
-Änderung: Zuschnitt nach der Tabelle der Spec; die Prüfung der Server-Konfiguration steht danach allein in `frpc/config.rs`. Beide Dateien sind Risikopfade und laufen zusammen durch `security`.
-Verify: bash scripts/dev/verify.sh desktop-rs --strict
+### T6 — R-0712, R-0729: frpc.rs und enrollment.rs teilen  [x]
+Komponente: desktop-rs desktop-ui · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/config.rs, apps/desktop/src-tauri/src/frpc/files.rs, apps/desktop/src-tauri/src/frpc/process.rs, apps/desktop/src-tauri/src/frpc/reconcile.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/csr.rs, apps/desktop/src-tauri/src/enrollment/client.rs, apps/desktop/src-tauri/src/enrollment/export.rs, apps/desktop/src-tauri/src/enrollment/identity.rs, apps/desktop/src-tauri/src/enrollment/reset.rs, apps/desktop/src-tauri/src/enrollment/renew.rs, apps/desktop/src-tauri/src/enrollment/tests.rs, apps/desktop/ui/src/lib/bridge/types.parity.test.ts
+Evidenz: run.sh[quick] desktop-rs desktop-ui: 2 passed, 0 failed, 16 skipped, 0 test-skips @5348cb5ff 2026-12-30T12:55:11+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T6.verdict.json)
+Änderung: Zuschnitt nach der Tabelle der Spec; die Prüfung der Server-Konfiguration steht danach allein in `frpc/config.rs`. Beide Dateien sind Risikopfade und laufen zusammen durch `security`. `types.parity.test.ts` liest `enrollment.rs`: `RenewRequest` und `Answer` stehen danach in `enrollment/renew.rs` und wechseln im selben Commit die Liste, die Herkunftsangaben nennen die neuen Dateien.
+Verify: bash scripts/dev/verify.sh desktop-rs desktop-ui --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1, T2
 
@@ -82,7 +84,7 @@ Doku: docs/developer/ DE+EN
 Task-Review: am Ende
 Abhängt von: T3, T4, T6, T7
 
-### T10 — Herkunftsangaben im Bridge-Test  [ ]
+### T10 — Herkunftsangaben im Bridge-Test  [~] in T6: ohne sie wäre der Test nach T6 rot
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.parity.test.ts
 Änderung: Die Begründungen in `NOT_ON_THE_BRIDGE` nennen die Dateien, in denen die Typen jetzt stehen. `ResetOutcome` bleibt in `enrollment.rs`, das der Test liest.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/types.parity.test.ts

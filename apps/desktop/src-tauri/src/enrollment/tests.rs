@@ -2,11 +2,26 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::client::*;
+use super::csr::*;
+use super::export::*;
+use super::identity::*;
+use super::renew::*;
+use super::reset::*;
 use super::*;
 use crate::keyring_store::MemoryKeyring;
+use crate::keyring_store::{self, SecretStore};
+use crate::models::DeviceIdentity;
 use crate::workspace::{Workspace, WorkspaceId};
+use rustls::client::danger::ServerCertVerifier;
+use rustls::client::WebPkiServerVerifier;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::{Error as TlsError, RootCertStore};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use zeroize::Zeroizing;
 
 #[test]
 fn generate_key_and_csr_yields_ec_key_and_csr_pem() {

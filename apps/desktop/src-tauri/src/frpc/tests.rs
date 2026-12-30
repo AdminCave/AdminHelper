@@ -9,17 +9,21 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use super::{
-    bindings_for, bundle_from, carries_bundle, clean_left_behind, fetch_visitor_bundle,
-    frpc_config, login_after, named_server_toml, plan_refresh, reconcile, remap_visitors,
-    request_reload, rewrite_identity_paths, runtime_dir, stop_frpc, stop_left_behind,
-    tunnel_status, validate_visitor_toml, visitor_names, with_local_head, write_visitor_config,
-    Applied, FrpcProcess, FrpcState, LocalHead, RefreshPlan, Sidecar, VisitorBinding,
-    VisitorBundle, FRPS_TLS_NAME, NO_IDENTITY_HINT, VISITOR_CONFIG,
+use super::config::{
+    bundle_from, carries_bundle, fetch_visitor_bundle, frpc_config, named_server_toml,
+    remap_visitors, rewrite_identity_paths, validate_visitor_toml, visitor_names, with_local_head,
+    LocalHead, VisitorBundle, FRPS_TLS_NAME, NO_IDENTITY_HINT,
 };
+use super::files::{runtime_dir, write_visitor_config};
+use super::process::{
+    login_after, request_reload, stop_left_behind, Applied, FrpcProcess, Sidecar,
+};
+use super::reconcile::{clean_left_behind, plan_refresh, reconcile, RefreshPlan};
+use super::{bindings_for, stop_frpc, tunnel_status, FrpcState, VISITOR_CONFIG};
 use crate::context::AppContext;
 use crate::error::AppError;
 use crate::keyring_store::{MemoryKeyring, SecretStore};
+use crate::models::VisitorBinding;
 use crate::models::{RefreshOutcome, TunnelLogin};
 use crate::port_registry::{PortRegistry, FALLBACK_PORTS};
 use crate::session::{SessionState, SignedIn};
@@ -453,7 +457,7 @@ fn a_secret_written_over_an_open_file_is_the_owners_alone() {
     std::fs::write(&path, b"old").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
 
-    super::write_secret(&path, b"new").unwrap();
+    super::files::write_secret(&path, b"new").unwrap();
 
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "{mode:o}");
@@ -471,7 +475,7 @@ fn a_secret_is_not_written_through_a_symbolic_link() {
     let path = dir.join("key.pem");
     std::os::unix::fs::symlink(&target, &path).unwrap();
 
-    assert!(super::write_secret(&path, b"secret").is_err());
+    assert!(super::files::write_secret(&path, b"secret").is_err());
 
     assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
     std::fs::remove_dir_all(&dir).unwrap();
@@ -494,9 +498,9 @@ fn a_secret_carries_one_entry_for_the_current_user_alone() {
     let path = dir.join("key.pem");
     std::fs::write(&path, b"old").unwrap();
 
-    super::write_secret(&path, b"new").unwrap();
+    super::files::write_secret(&path, b"new").unwrap();
 
-    let user = super::current_user().unwrap();
+    let user = super::files::current_user().unwrap();
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     unsafe {
         let me = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
@@ -2299,11 +2303,11 @@ fn no_head_is_read_from_a_run_dir_that_is_a_symlink() {
     let ports = TempPorts::new();
     let sidecar = DiskSidecar::new(&ports.ctx);
     left_behind(&sidecar, 4000, |_| {});
-    assert!(super::head_left_behind(sidecar.run_dir()).is_some());
+    assert!(super::process::head_left_behind(sidecar.run_dir()).is_some());
 
     let link = ports.dir.join("linked-run");
     std::os::unix::fs::symlink(sidecar.run_dir(), &link).unwrap();
-    assert!(super::head_left_behind(&link).is_none());
+    assert!(super::process::head_left_behind(&link).is_none());
 }
 
 #[tokio::test]
@@ -2458,7 +2462,7 @@ async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local(
     std::fs::create_dir_all(old.join("identity")).unwrap();
 
     // Where both are the same (Linux, macOS) it stays: it is the one in use, and its frpc too.
-    super::remove_roaming_run_dir(&ports.ctx, &old).await;
+    super::files::remove_roaming_run_dir(&ports.ctx, &old).await;
     assert!(old.join(VISITOR_CONFIG).exists());
     assert!(
         tokio::time::timeout(NO_STOP_WITHIN, &mut request)
@@ -2477,7 +2481,7 @@ async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local(
         Arc::new(MemoryKeyring::default()),
     );
     let local = runtime_dir(&ctx).unwrap();
-    super::remove_roaming_run_dir(&ctx, &local).await;
+    super::files::remove_roaming_run_dir(&ctx, &local).await;
     // Its frpc is stopped before the config that leads to it goes.
     let request = tokio::time::timeout(Duration::from_secs(30), request)
         .await
@@ -2489,7 +2493,7 @@ async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local(
     );
     assert!(!old.exists());
     // Gone already is fine.
-    super::remove_roaming_run_dir(&ctx, &local).await;
+    super::files::remove_roaming_run_dir(&ctx, &local).await;
 }
 
 #[tokio::test]
@@ -2555,7 +2559,7 @@ async fn a_run_dir_that_is_a_symlink_is_never_emptied() {
     std::fs::create_dir_all(run.parent().unwrap()).unwrap();
     std::os::unix::fs::symlink(&elsewhere, run).unwrap();
 
-    let error = super::empty_run_dir(run).unwrap_err().to_string();
+    let error = super::files::empty_run_dir(run).unwrap_err().to_string();
     assert!(error.contains(&run.display().to_string()), "{error}");
     // The first reconciliation does not start on it, and a stop leaves it be.
     let state = idle();
@@ -3094,11 +3098,11 @@ fn closing_the_job_ends_the_process_in_it_and_no_other() {
             .spawn()
             .expect("ping starts")
     };
-    let job = super::kill_on_close_job().expect("job object");
+    let job = super::process::kill_on_close_job().expect("job object");
     // Both start after the job exists: one that inherited its handle would keep it open.
     let mut assigned = ping();
     let mut other = ping();
-    super::assign_to_job(&job, assigned.id()).expect("assigned to the job");
+    super::process::assign_to_job(&job, assigned.id()).expect("assigned to the job");
     drop(job);
 
     let deadline = Instant::now() + Duration::from_secs(5);
