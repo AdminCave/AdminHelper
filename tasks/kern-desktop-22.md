@@ -69,9 +69,11 @@ Verify: bash scripts/dev/verify.sh desktop-rs desktop-ui --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1, T2
 
-### T7 — R-0711: connection/rdp.rs nach Plattform trennen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp/unix.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/connection/rdp/tests.rs
-Änderung: Der xfreerdp-Weg und der mstsc-Weg werden eigene Module hinter je einem `cfg`; die Tests ziehen mit um.
+### T7 — R-0711: connection/rdp.rs nach Plattform trennen  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp/unix.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/connection/rdp/tests.rs, apps/desktop/src-tauri/src/connection/rdp/args_tests.rs, apps/desktop/src-tauri/src/connection/rdp/file.rs, apps/desktop/src-tauri/src/connection/rdp/rdp_file_tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @0dedcdc1c 2026-12-30T12:59:29+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T7.verdict.json)
+Änderung: Der xfreerdp-Weg und der mstsc-Weg werden eigene Module hinter je einem `cfg`, der Inhalt der `.rdp`-Datei `connection/rdp/file.rs`; der Unix-Block aus `open_rdp` wird `open_rdp_unix`, das Gegenstück zu `open_rdp_windows`. Die Tests ziehen mit um.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T3
