@@ -1,5 +1,5 @@
 # klein-nachlese-51 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-51 · Review: am Ende
+Status: erledigt · Branch: feature/klein-nachlese-51 · Review: am Ende
 Spec: docs/features/klein-nachlese-51.md (Roadmap R-2649)
 Heavy: none — nur Server-Tests
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
