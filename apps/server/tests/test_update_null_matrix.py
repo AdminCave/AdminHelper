@@ -51,6 +51,7 @@ def _frp_config(client):
         "max_ports_per_client": 5,
         "dashboard_port": 7500,
         "dashboard_user": "admin",
+        "extra_config": {"transport.tcpMux": True},
     }
     return _post(client, "/api/frp/server-config", body)
 
@@ -63,8 +64,14 @@ def _server_config(client):
 
 def _tunnel(client):
     server = _post(client, "/api/servers", {"name": "srv-null"})
+    connection = _post(
+        client, "/api/connections", {"kind": "ssh", "name": "c-tunnel", "host": "192.0.2.1"}
+    )
     body = {
         "server_id": server["id"],
+        "name": "t-null",
+        "connection_id": connection["id"],
+        "extra_config": {"transport.useEncryption": True},
         "frp_config_id": _frp_config(client)["id"],
         "tunnel_type": "stcp",
         "protocol": "ssh",
@@ -76,6 +83,38 @@ def _tunnel(client):
     url = "/api/frp/tunnels"
     one = f"{url}/{_post(client, url, body)['id']}"
     return one, [url, one], {}
+
+
+def _connection(client):
+    body = {
+        "kind": "ssh",
+        "name": "c-null",
+        "label": "l",
+        "host": "192.0.2.1",
+        "port": 22,
+        "username": "u",
+        "domain": "d",
+        "keyPath": "/k",
+        "url": "https://example.org",
+        "notes": "n",
+        "tags": ["a"],
+        "lastUsed": "2026-12-30T00:00:00Z",
+        "serverId": _post(client, "/api/servers", {"name": "srv-conn"})["id"],
+    }
+    url = "/api/connections"
+    one = f"{url}/{_post(client, url, body)['id']}"
+    return one, [url], {}
+
+
+def _user_with_server(client):
+    body = {
+        "username": "nulluser",
+        "password": "nullpass-1234",
+        "server_ids": [_post(client, "/api/servers", {"name": "srv-user"})["id"]],
+    }
+    url = "/api/users"
+    one = f"{url}/{_post(client, url, body)['id']}"
+    return one, [url], {}
 
 
 def _fixed(url, reads, rest=None):
@@ -102,32 +141,20 @@ RESOURCES = {
             },
         ),
     ),
-    "connection": (
-        ConnectionUpdate,
-        _crud(
-            "/api/connections",
-            {
-                "kind": "ssh",
-                "name": "c-null",
-                "label": "l",
-                "host": "192.0.2.1",
-                "port": 22,
-                "username": "u",
-                "notes": "n",
-                "tags": ["a"],
-            },
-            detail=False,
-        ),
-    ),
-    "user": (
-        UserUpdate,
-        _crud("/api/users", {"username": "nulluser", "password": "nullpass-1234"}, detail=False),
-    ),
+    "connection": (ConnectionUpdate, _connection),
+    "user": (UserUpdate, _user_with_server),
     "hook": (
         HookUpdate,
         _crud(
             "/api/hooks",
-            {"name": "h-null", "description": "d", "hook_type": "webhook", "script": "x = 1"},
+            {
+                "name": "h-null",
+                "description": "d",
+                "hook_type": "webhook",
+                "script": "x = 1",
+                "event_triggers": ["server.created"],
+                "schedule_interval": "5m",
+            },
         ),
     ),
     "playbook": (
