@@ -13,33 +13,35 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 ## Entscheidungen
 - Kevin 2026-12-29 R-0711, R-0712, R-0713, R-0727, R-0729: angenommen, nach dem Merge von #909.
 - 2026-12-30: `workspace.rs`, `SettingsModal.svelte` und `MonitoringTab.svelte` bleiben ungeteilt (Gründe in der Spec).
-- 2026-12-30: `connection/rdp.rs` und `port_registry.rs` ändert auch feature/klein-nachlese-44; T7 baut nach dessen Merge, T2 löst den Rest beim Merge von main.
+- 2026-12-30: `connection/rdp.rs` und `port_registry.rs` ändert auch feature/klein-nachlese-44.
+- 2026-12-30: `Verify:` ist `desktop-rs`, weil der Zug nur Rust ändert; die UI-Suite fährt die PR-CI.
+- 2026-12-30: T7 wartet nicht auf feature/klein-nachlese-44: deren dritte Prüfrunde ist ohne Termin, die Klein-Session passt sich an den Schnitt an.
 
 ## Tasks
 
 ### T1 — R-0727: Inline-Tests in eigene Dateien  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/launcher/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/tests.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/workspace/tests.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/migration/tests.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs
-Änderung: `mod tests { … }` wird `mod tests;` mit eigener Datei (SPDX-Header), nur Einrückung und Pfade in `include_str!` ändern sich. 16 Dateien, weil es derselbe mechanische Schritt ist; die Testliste (`cargo test -- --list`) bleibt gleich.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/launcher/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/tests.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/workspace/tests.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/migration/tests.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/storage/export_csv_tests.rs, apps/desktop/src-tauri/src/storage/migration_tests.rs, apps/desktop/src-tauri/src/storage/settings_tests.rs
+Änderung: `mod tests { … }` wird `mod tests;` mit eigener Datei (SPDX-Header), nur Einrückung und Pfade in `include_str!` ändern sich. 19 Dateien, weil es derselbe mechanische Schritt ist; die Testliste (`cargo test -- --list`) bleibt gleich.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 
 ### T2 — R-0713: Ein Weg für private Dateien und atomares Ersetzen  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/fsutil.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/rdp_embedded/openh264.rs, changelog.d/kern-desktop-22.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/fsutil.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/rdp_embedded/openh264.rs, changelog.d/kern-desktop-22.md
 Änderung: Neues Modul `fsutil` (SPDX) mit `open_private` und `write_atomic` samt Tests; die genannten Dateien nutzen es statt eigener Fassungen. `write_json_pretty` (Unix) und die Portkarte bekommen damit das fsync vor dem Umbenennen.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-22.md
 
 ### T3 — R-0711: password.rs und Credential Manager trennen  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/index.rs, apps/desktop/src-tauri/src/password/termsrv.rs, apps/desktop/src-tauri/src/password/termsrv_windows.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/credman.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/main.rs
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/index.rs, apps/desktop/src-tauri/src/password/termsrv.rs, apps/desktop/src-tauri/src/password/termsrv_windows.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/credman.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/main.rs
 Änderung: `credman` trägt den Zugriff auf den Windows Credential Manager, `keyring_store` und `password` nutzen es; `termsrv` und `index` werden eigene Module. Ein `allow(dead_code)` am Modul ersetzt die 37 einzelnen.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1, T2
 
 ### T4 — R-0712: launcher.rs teilen  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/launcher/edit.rs, apps/desktop/src-tauri/src/launcher/delete.rs, apps/desktop/src-tauri/src/launcher/spawn.rs, apps/desktop/src-tauri/src/launcher/tests.rs
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/launcher/edit.rs, apps/desktop/src-tauri/src/launcher/delete.rs, apps/desktop/src-tauri/src/launcher/spawn.rs, apps/desktop/src-tauri/src/launcher/tests.rs
 Änderung: Anlegen und Ändern, Löschen und Prozessstart werden eigene Module.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1
 
@@ -51,16 +53,16 @@ Doku: keine (interne Prüfliste)
 Abhängt von: T1, T3
 
 ### T6 — R-0712, R-0729: frpc.rs und enrollment.rs teilen  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/config.rs, apps/desktop/src-tauri/src/frpc/files.rs, apps/desktop/src-tauri/src/frpc/process.rs, apps/desktop/src-tauri/src/frpc/reconcile.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/csr.rs, apps/desktop/src-tauri/src/enrollment/identity.rs, apps/desktop/src-tauri/src/enrollment/reset.rs, apps/desktop/src-tauri/src/enrollment/renew.rs, apps/desktop/src-tauri/src/enrollment/tests.rs
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/config.rs, apps/desktop/src-tauri/src/frpc/files.rs, apps/desktop/src-tauri/src/frpc/process.rs, apps/desktop/src-tauri/src/frpc/reconcile.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/csr.rs, apps/desktop/src-tauri/src/enrollment/identity.rs, apps/desktop/src-tauri/src/enrollment/reset.rs, apps/desktop/src-tauri/src/enrollment/renew.rs, apps/desktop/src-tauri/src/enrollment/tests.rs
 Änderung: Zuschnitt nach der Tabelle der Spec; die Prüfung der Server-Konfiguration steht danach allein in `frpc/config.rs`. Beide Dateien sind Risikopfade und laufen zusammen durch `security`.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1, T2
 
 ### T7 — R-0711: connection/rdp.rs nach Plattform trennen  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp/unix.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/connection/rdp/tests.rs
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp/unix.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/connection/rdp/tests.rs
 Änderung: Der xfreerdp-Weg und der mstsc-Weg werden eigene Module hinter je einem `cfg`; die Tests ziehen mit um.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T3
 
@@ -73,8 +75,8 @@ Task-Review: am Ende
 Abhängt von: T3, T4, T6, T7
 
 ### T9 — R-0713: Umgang mit einer unlesbaren Portkarte  [?] (Beiseitelegen und neu aufbauen, bis dahin nur Verbindungen zu Adressen dieses Rechners ablehnen? Empfehlung: ja)
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/tunnel.rs, changelog.d/kern-desktop-22.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/tunnel.rs, changelog.d/kern-desktop-22.md
 Änderung: Eine Karte, die sich nicht lesen lässt, gilt beim Prüfen einer Verbindung nicht mehr als leer; der Tunnelabgleich legt sie beiseite und schreibt eine neue. Erst der rote Test.
-Verify: bash scripts/dev/verify.sh desktop --strict
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-22.md
 Abhängt von: T2
