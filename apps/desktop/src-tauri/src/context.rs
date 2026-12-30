@@ -192,8 +192,8 @@ mod tests {
         );
         assert_eq!(naming(concat!("keyring_", "core")), ["keyring_store.rs"]);
         // The one seam per thread left stands in for a call of the Windows API, not for the
-        // context (`password::fail_cred_read`, tests only).
-        assert_eq!(naming(concat!("thread_", "local!")), ["password.rs"]);
+        // context (`credman::fail_cred_read`, tests only).
+        assert_eq!(naming(concat!("thread_", "local!")), ["credman.rs"]);
     }
 
     #[test]

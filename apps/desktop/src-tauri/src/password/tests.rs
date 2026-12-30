@@ -3,9 +3,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
 
-use super::TermsrvEntry::{Foreign, Missing, Own};
+use super::termsrv::TermsrvEntry::{Foreign, Missing, Own};
+use super::termsrv::*;
+#[cfg(target_os = "windows")]
+use super::termsrv_windows::*;
 use super::*;
+#[cfg(target_os = "windows")]
+use crate::credman::*;
 use crate::keyring_store::MemoryKeyring;
 use crate::models::ConnectionKind;
 use crate::workspace::WorkspaceId;
@@ -52,6 +61,12 @@ fn rdp(
         server_id: None,
         options: None,
     }
+}
+
+#[cfg(target_os = "windows")]
+fn windows_read_credential(target: &str) -> Result<String, AppError> {
+    windows_try_read_credential(target)?
+        .ok_or_else(|| AppError::Keyring(format!("no entry {target}")))
 }
 
 #[test]

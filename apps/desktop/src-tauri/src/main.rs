@@ -12,6 +12,8 @@ mod capabilities;
 mod commands;
 mod connection;
 mod context;
+#[cfg(target_os = "windows")]
+mod credman;
 mod diagnostics;
 mod doc_link;
 mod enrollment;

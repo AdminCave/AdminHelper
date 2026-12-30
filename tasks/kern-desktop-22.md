@@ -35,9 +35,11 @@ Review: approve (.ah-out/review/kern-desktop-22/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-22.md
 
-### T3 — R-0711: password.rs und Credential Manager trennen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/index.rs, apps/desktop/src-tauri/src/password/termsrv.rs, apps/desktop/src-tauri/src/password/termsrv_windows.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/credman.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/main.rs
-Änderung: `credman` trägt den Zugriff auf den Windows Credential Manager, `keyring_store` und `password` nutzen es; `termsrv` und `index` werden eigene Module. Ein `allow(dead_code)` am Modul ersetzt die 37 einzelnen.
+### T3 — R-0711: password.rs und Credential Manager trennen  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/password/index.rs, apps/desktop/src-tauri/src/password/termsrv.rs, apps/desktop/src-tauri/src/password/termsrv_windows.rs, apps/desktop/src-tauri/src/password/tests.rs, apps/desktop/src-tauri/src/credman.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/context.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @8be5c9951 2026-12-30T12:37:22+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T3.verdict.json)
+Änderung: `credman` trägt den Zugriff auf den Windows Credential Manager, `keyring_store` und `password` nutzen es; `termsrv` und `index` werden eigene Module. Ein `allow(dead_code)` am Modul ersetzt die 37 einzelnen. Der Test in `context.rs`, der den einen Zustand je Thread erlaubt, nennt jetzt `credman.rs`.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1, T2
@@ -57,7 +59,7 @@ Doku: keine (interne Prüfliste)
 Abhängt von: T1, T3
 
 ### T6 — R-0712, R-0729: frpc.rs und enrollment.rs teilen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/config.rs, apps/desktop/src-tauri/src/frpc/files.rs, apps/desktop/src-tauri/src/frpc/process.rs, apps/desktop/src-tauri/src/frpc/reconcile.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/csr.rs, apps/desktop/src-tauri/src/enrollment/identity.rs, apps/desktop/src-tauri/src/enrollment/reset.rs, apps/desktop/src-tauri/src/enrollment/renew.rs, apps/desktop/src-tauri/src/enrollment/tests.rs
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/frpc/config.rs, apps/desktop/src-tauri/src/frpc/files.rs, apps/desktop/src-tauri/src/frpc/process.rs, apps/desktop/src-tauri/src/frpc/reconcile.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/enrollment/csr.rs, apps/desktop/src-tauri/src/enrollment/client.rs, apps/desktop/src-tauri/src/enrollment/export.rs, apps/desktop/src-tauri/src/enrollment/identity.rs, apps/desktop/src-tauri/src/enrollment/reset.rs, apps/desktop/src-tauri/src/enrollment/renew.rs, apps/desktop/src-tauri/src/enrollment/tests.rs
 Änderung: Zuschnitt nach der Tabelle der Spec; die Prüfung der Server-Konfiguration steht danach allein in `frpc/config.rs`. Beide Dateien sind Risikopfade und laufen zusammen durch `security`.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
@@ -77,6 +79,13 @@ Verify: bash scripts/tests/doc_smoke_test.sh
 Doku: docs/developer/ DE+EN
 Task-Review: am Ende
 Abhängt von: T3, T4, T6, T7
+
+### T10 — Herkunftsangaben im Bridge-Test  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.parity.test.ts
+Änderung: Die Begründungen in `NOT_ON_THE_BRIDGE` nennen die Dateien, in denen die Typen jetzt stehen. `ResetOutcome` bleibt in `enrollment.rs`, das der Test liest.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/types.parity.test.ts
+Doku: keine (Test)
+Abhängt von: T3, T6
 
 ### T9 — R-0713: Umgang mit einer unlesbaren Portkarte  [?] (Beiseitelegen und neu aufbauen, bis dahin nur Verbindungen zu Adressen dieses Rechners ablehnen? Empfehlung: ja)
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/tunnel.rs, changelog.d/kern-desktop-22.md
