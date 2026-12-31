@@ -1,5 +1,5 @@
 # klein-tests-desktop-10 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-desktop-10 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-desktop-10 · Review: pro Task
 Spec: docs/features/klein-tests-desktop-10.md (Roadmap R-2346, R-2349, R-2350, R-2412, R-2413, R-2414, R-2436)
 Heavy: none — Testcode, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
