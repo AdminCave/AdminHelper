@@ -95,11 +95,7 @@ fn checked(draft: &WorkspaceDraft) -> Result<(String, Option<String>), AppError>
 /// Builds the new workspace `meta` describes in a directory of its own, names it and adds it to
 /// `registry`. Until the registry names it, no process opens it, and a build that fails leaves
 /// nothing behind.
-pub(super) fn create(
-    base: &Path,
-    registry: &mut Registry,
-    meta: &Meta,
-) -> Result<WorkspaceId, AppError> {
+fn create(base: &Path, registry: &mut Registry, meta: &Meta) -> Result<WorkspaceId, AppError> {
     let id = new_id(|id| is_taken(base, registry, id))?;
     let dir = paths_of(&id).data_dir(base);
     let partial = partial(&dir);
@@ -123,7 +119,7 @@ pub(super) fn create(
 /// that is the URL of the workspace as the webview got it (`workspace::shown_url`, none for a
 /// URL that does not parse) keeps the URL it has. Its lock is held until the edit is written: no
 /// process opens the workspace in between.
-pub(super) fn edit(
+fn edit(
     ctx: &AppContext,
     registry: &Registry,
     id: &WorkspaceId,

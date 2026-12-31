@@ -18,7 +18,6 @@ use super::{load_registry, paths_of, registry_guard};
 
 /// How long [`open`] waits for the workspace it started to hold its lock, and how often it looks.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
-
 pub(super) const OPEN_PROBE: Duration = Duration::from_millis(200);
 
 /// Opens the workspace `id` of the app data dir `base` in a process of its own, which `spawner`
@@ -165,7 +164,6 @@ pub(super) fn program_after_update(program: PathBuf, exists: impl Fn(&Path) -> b
 /// (`Win32::System::Threading`), spelled out as plain `u32`s for `CommandExt::creation_flags`.
 #[cfg(windows)]
 const DETACHED_PROCESS: u32 = 0x0000_0008;
-
 #[cfg(windows)]
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 

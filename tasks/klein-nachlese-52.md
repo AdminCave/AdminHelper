@@ -14,8 +14,10 @@ einem zweiten (rot).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- context
 Doku: keine (Test)
 
-### T2 — R-2677: Reste der Datei-Aufteilung im Rust-Code  [ ]
+### T2 — R-2677: Reste der Datei-Aufteilung im Rust-Code  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher/delete.rs, apps/desktop/src-tauri/src/launcher/spawn.rs, apps/desktop/src-tauri/src/launcher/edit.rs, apps/desktop/src-tauri/src/connection/rdp/file.rs, apps/desktop/src-tauri/Cargo.toml
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @b123a702a 2026-12-31T15:32:17+01:00
+Review: approve (.ah-out/review/klein-nachlese-52/T2.verdict.json)
 Änderung: Leerzeilen zwischen zusammengehörigen Konstanten entfernen, unnötiges `pub(super)` entfernen,
 Modulkommentar und toten Doc-Link in `rdp/file.rs` berichtigen, die Verweise auf `frpc.rs` in `Cargo.toml` auf die
 heutigen Dateien setzen.
