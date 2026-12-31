@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What goes into a `.rdp` file and how it is made. Only Windows starts one (`windows`); the tests
-//! run on every platform.
+//! What goes into a `.rdp` file and how it is made. Only Windows starts one (`windows`); elsewhere
+//! this is compiled for the tests alone (`tests`, `args_tests`, both Unix).
 
 use crate::error::AppError;
 use crate::models::{RdpAudio, RdpConnectionOptions};
@@ -21,7 +21,7 @@ pub(super) fn rdp_file_bytes(contents: &str) -> Vec<u8> {
 
 /// Creates `adminhelper-<random>.rdp` in `dir` with `bytes`. The name is not foreseeable and the
 /// file is new (`create_new`): a file or link already under that name is never written through.
-/// The prefix and suffix stay those [`sweep_stale_rdp_files`] reaps.
+/// The prefix and suffix stay those `windows::sweep_stale_rdp_files` reaps.
 pub(super) fn create_rdp_file(
     dir: &std::path::Path,
     bytes: &[u8],

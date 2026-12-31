@@ -66,7 +66,7 @@ const NOT_ON_THE_BRIDGE: Record<string, string> = {
   Refusal: 'error.rs — how AppError serializes; the UI reads it as an Error, not as a bridge type',
   VisitorBundle: 'frpc/config.rs — parsed from the issuer response inside Rust',
   RenewRequest: 'enrollment/renew.rs — request body sent to the issuer',
-  Answer: 'enrollment/renew.rs — test-local stand-in for the issuer response',
+  Answer: 'enrollment/renew.rs — parsed from the answer of the issuer inside Rust',
   SecretIndex: 'password/index.rs — index file on disk',
   TermsrvHolder: 'password/termsrv.rs — hold file on disk',
   TermsrvHold: 'password/termsrv.rs — hold file on disk',
