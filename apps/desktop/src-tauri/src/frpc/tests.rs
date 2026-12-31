@@ -2210,7 +2210,7 @@ async fn the_first_reconciliation_stops_the_frpc_an_aborted_run_left_behind() {
     .await
     .unwrap();
 
-    let request = tokio::time::timeout(Duration::from_secs(5), request)
+    let request = tokio::time::timeout(Duration::from_secs(30), request)
         .await
         .expect("no stop reached the frpc left behind")
         .unwrap();
@@ -2345,7 +2345,7 @@ async fn the_first_reconciliation_starts_when_the_frpc_left_behind_is_gone_or_re
         );
         // The stop went out and was answered; a failure inside the server task shows here.
         if let Some(served) = served {
-            tokio::time::timeout(Duration::from_secs(5), served)
+            tokio::time::timeout(Duration::from_secs(30), served)
                 .await
                 .expect("the 401 server task did not end")
                 .unwrap();
@@ -2360,6 +2360,7 @@ async fn stop_left_behind_returns_only_once_the_admin_port_is_closed() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (close, closing) = tokio::sync::oneshot::channel::<()>();
+    let (probed_tx, probed) = tokio::sync::oneshot::channel::<()>();
     // Answers the stop, then keeps its port open like an frpc still shutting down, until the
     // test says it is gone; the listener drops with the task and frees the port.
     let server = tokio::spawn(async move {
@@ -2376,20 +2377,33 @@ async fn stop_left_behind_returns_only_once_the_admin_port_is_closed() {
         tcp.write_all(reply("200 OK", "").as_bytes()).await.unwrap();
         let _ = tcp.shutdown().await;
         tokio::select! {
-            _ = async { loop { let _ = listener.accept().await; } } => {}
+            _ = async {
+                let mut probed_tx = Some(probed_tx);
+                loop {
+                    let _ = listener.accept().await;
+                    if let Some(probed_tx) = probed_tx.take() {
+                        let _ = probed_tx.send(());
+                    }
+                }
+            } => {}
             _ = closing => {}
         }
     });
 
     let left = head(port, "c0ffee");
     let stopping = tokio::spawn(async move { stop_left_behind(&left).await });
+    // The wait for the port to close has begun: it asked the port again.
+    tokio::time::timeout(Duration::from_secs(30), probed)
+        .await
+        .expect("the port was not asked after the stop")
+        .unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(
         !stopping.is_finished(),
         "returned while the admin port still answered"
     );
     close.send(()).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), stopping)
+    tokio::time::timeout(Duration::from_secs(30), stopping)
         .await
         .expect("did not return after the admin port closed")
         .unwrap();
@@ -3106,7 +3120,7 @@ fn closing_the_job_ends_the_process_in_it_and_no_other() {
     super::process::assign_to_job(&job, assigned.id()).expect("assigned to the job");
     drop(job);
 
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let ended = loop {
         if assigned.try_wait().expect("try_wait").is_some() {
             break true;

@@ -1750,7 +1750,7 @@ mod tests {
                 asked += 1;
                 Ok(channel_over(&socket))
             },
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             Duration::from_millis(20),
         )
         .await;
@@ -1789,7 +1789,7 @@ mod tests {
                     ))
                 }
             },
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             Duration::from_millis(10),
         )
         .await

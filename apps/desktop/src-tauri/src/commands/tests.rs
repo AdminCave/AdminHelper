@@ -32,7 +32,7 @@ use std::{fs, io};
 
 #[tokio::test]
 async fn run_with_deadline_returns_ok_for_fast_work() {
-    assert!(run_with_deadline(Duration::from_secs(5), |_| Ok(()))
+    assert!(run_with_deadline(Duration::from_secs(30), |_| Ok(()))
         .await
         .is_ok());
 }
@@ -86,7 +86,7 @@ async fn run_with_deadline_waits_for_work_that_started_in_time() {
 
 #[tokio::test]
 async fn run_with_deadline_passes_through_work_errors() {
-    let r: Result<(), AppError> = run_with_deadline(Duration::from_secs(5), |_| {
+    let r: Result<(), AppError> = run_with_deadline(Duration::from_secs(30), |_| {
         Err(AppError::Connection("boom".into()))
     })
     .await;

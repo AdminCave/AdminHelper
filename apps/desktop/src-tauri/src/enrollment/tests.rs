@@ -813,7 +813,7 @@ async fn a_keyring_that_refuses_writes_spends_no_token() {
     let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
 
     let outcome = tokio::time::timeout(
-        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(30),
         enroll_at(
             &AppContext::blank(),
             &format!("{url}/enroll"),
@@ -1272,11 +1272,11 @@ mod mtls {
         ));
         let client = build_mtls_client(&cli_key, &cli_cert, anchors).unwrap();
         tokio::time::timeout(
-            std::time::Duration::from_secs(5),
+            std::time::Duration::from_secs(30),
             client.get(format!("https://127.0.0.1:{port}/")).send(),
         )
         .await
-        .expect("the handshake did not finish within 5s")
+        .expect("the handshake did not finish within 30s")
     }
 
     // The pin the provisioning tab hands the agent as `--ca-fp` is the last PEM

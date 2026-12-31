@@ -311,10 +311,15 @@ fn acquire_outlasts_a_probe_that_holds_the_lock_as_it_starts() {
     // The picker probes just as the workspace process starts: the probe has the lock first.
     let probe = acquire(&path).unwrap().unwrap();
 
+    let (started_tx, started) = std::sync::mpsc::channel();
     let starting = {
         let path = path.clone();
-        thread::spawn(move || acquire(&path))
+        thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            acquire(&path)
+        })
     };
+    started.recv_timeout(Duration::from_secs(30)).unwrap();
     thread::sleep(Duration::from_millis(200));
     assert!(
         !starting.is_finished(),

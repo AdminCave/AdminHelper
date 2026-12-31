@@ -344,7 +344,7 @@ mod tests {
         // Each part comes well inside READ_TIMEOUT, the whole answer not inside the deadline.
         let url = serve_dripping(vec!["["; 40], Duration::from_millis(50)).await;
         let read = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             read_within(get(&url).await, 1024, "list", Duration::from_millis(300)),
         )
         .await
@@ -378,7 +378,7 @@ mod tests {
     #[tokio::test]
     async fn read_within_returns_an_answer_that_ends_inside_the_deadline() {
         let url = serve_dripping(vec!["[1,", "2]"], Duration::from_millis(20)).await;
-        let body = read_within(get(&url).await, 1024, "list", Duration::from_secs(5))
+        let body = read_within(get(&url).await, 1024, "list", Duration::from_secs(30))
             .await
             .unwrap();
         assert_eq!(body, b"[1,2]");

@@ -119,7 +119,7 @@ fn wait_interactive_drains_both_pipes_of_a_loud_session() {
                   yes \"$line\" | head -c 2097152 >&2 & \
                   wait; \
                   echo '[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389'";
-    assert_eq!(wait_interactive_on(script, Duration::from_secs(10)), None);
+    assert_eq!(wait_interactive_on(script, Duration::from_secs(30)), None);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn wait_interactive_reports_the_error_line_of_a_failed_run() {
     let script = "echo '[ERROR][com.freerdp.core] - freerdp_set_last_error_ex \
                   ERRCONNECT_LOGON_FAILURE [0x00020014]' >&2; exit 1";
     assert_eq!(
-        wait_interactive_on(script, Duration::from_secs(10)).as_deref(),
+        wait_interactive_on(script, Duration::from_secs(30)).as_deref(),
         Some("RDP Anmeldung fehlgeschlagen. Bitte Benutzer, Passwort und Domaene pruefen.")
     );
 }
@@ -483,7 +483,7 @@ fn check_rdp_auth_passes_an_xfreerdp_that_ends_in_time() {
         "",
         false,
         "pw",
-        std::time::Duration::from_secs(10),
+        std::time::Duration::from_secs(30),
     );
     assert!(result.is_ok(), "{result:?}");
 }

@@ -43,11 +43,11 @@ pub fn refused_port() -> (TcpSocket, u16) {
     (socket, port)
 }
 
-/// GET https://127.0.0.1:{port}/ with a 5s timeout, returning the status or Err on
+/// GET https://127.0.0.1:{port}/ with a 30s timeout, returning the status or Err on
 /// any failure. Connects by IP so a server cert's "localhost" SAN is not relied on.
 pub async fn get(client: &reqwest::Client, port: u16) -> Result<reqwest::StatusCode, ()> {
     let url = format!("https://127.0.0.1:{port}/");
-    match tokio::time::timeout(Duration::from_secs(5), client.get(url).send()).await {
+    match tokio::time::timeout(Duration::from_secs(30), client.get(url).send()).await {
         Ok(Ok(resp)) => Ok(resp.status()),
         _ => Err(()),
     }

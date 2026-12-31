@@ -1033,10 +1033,15 @@ fn a_run_waits_for_the_lock_of_another() {
         .unwrap();
     held.lock().unwrap();
 
+    let (started_tx, started) = std::sync::mpsc::channel();
     let migrating = {
         let base = scratch.0.clone();
-        thread::spawn(move || migrate(&base))
+        thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            migrate(&base)
+        })
     };
+    started.recv_timeout(Duration::from_secs(30)).unwrap();
     thread::sleep(Duration::from_millis(200));
     assert!(!migrating.is_finished(), "ran past the held lock");
     assert!(!scratch.0.join("workspaces").exists());

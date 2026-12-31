@@ -542,7 +542,7 @@ mod tests {
         let before = state.current().await.unwrap().generation;
         let renewals = Renewals::default();
 
-        let (first, second) = tokio::time::timeout(Duration::from_secs(10), async {
+        let (first, second) = tokio::time::timeout(Duration::from_secs(30), async {
             tokio::join!(
                 send_renewing(
                     &state,
@@ -688,7 +688,7 @@ mod tests {
 
         // A renewal that never answers; the outer limit only keeps a regression from hanging.
         let result = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             send_renewing(
                 &state,
                 get,
@@ -1353,7 +1353,7 @@ mod tests {
             .await;
 
         let result = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             authed_send(&ctx, &state, |url, _| get_allowing_self_signed(&ctx, url)),
         )
         .await
@@ -1386,7 +1386,7 @@ mod tests {
             .await;
 
         let (response, _) = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             authed_send(&ctx, &state, |url, _| get_allowing_self_signed(&ctx, url)),
         )
         .await

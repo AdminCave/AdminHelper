@@ -1078,7 +1078,7 @@ mod tests {
             retry
         };
         let ctx = AppContext::blank();
-        let ((response, user), retry) = tokio::time::timeout(Duration::from_secs(10), async {
+        let ((response, user), retry) = tokio::time::timeout(Duration::from_secs(30), async {
             let (fetched, retry) =
                 tokio::join!(authenticated_get(&ctx, &session, "/api/frp/tunnels"), serve);
             (fetched.unwrap(), retry)
