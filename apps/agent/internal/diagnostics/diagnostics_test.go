@@ -37,15 +37,15 @@ func TestRedactConfigLine(t *testing.T) {
 }
 
 func TestRedactGeneric(t *testing.T) {
-	in := "Authorization: Bearer abcdef123456 key ah_aBcDeFgH1234 jwt eyJhbGciOiJI.eyJzdWIiOiJ.sigpart"
+	in := "Authorization: Bearer abcdef123456 key adminhelper_prov_aBcD-eFgH_1234 jwt eyJhbGciOiJI.eyJzdWIiOiJ.sigpart"
 	out := redactGeneric(in)
 
-	for _, leak := range []string{"abcdef123456", "ah_aBcDeFgH1234"} {
+	for _, leak := range []string{"abcdef123456", "aBcD-eFgH_1234"} {
 		if strings.Contains(out, leak) {
 			t.Errorf("token survived redaction: %q in %q", leak, out)
 		}
 	}
-	for _, want := range []string{"Bearer <redacted>", "ah_<redacted>", "<redacted-jwt>"} {
+	for _, want := range []string{"Bearer <redacted>", "adminhelper_prov_<redacted>", "<redacted-jwt>"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %q", want, out)
 		}

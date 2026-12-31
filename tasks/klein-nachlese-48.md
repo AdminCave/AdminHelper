@@ -5,8 +5,10 @@ Heavy: linux-full — apps/agent ändert sich; nächtlicher Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-0760: Agent-Bericht maskiert Provisioning-Tokens statt `ah_`  [ ]
+### T1 — R-0760: Agent-Bericht maskiert Provisioning-Tokens statt `ah_`  [x]
 Komponente: agent · Dateien: apps/agent/internal/diagnostics/diagnostics.go, apps/agent/internal/diagnostics/diagnostics_test.go, changelog.d/klein-nachlese-48.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @d1f0d0f55 2026-12-31T16:25:34+01:00
+Review: approve (.ah-out/review/klein-nachlese-48/T1.verdict.json)
 Änderung: Die Regel `ah_…` wird zu `adminhelper_prov_…`; der Test belegt es mit einem solchen Token (erst rot).
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: changelog.d/klein-nachlese-48.md
