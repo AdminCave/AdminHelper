@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-ui-desktop-9 — Task-Ledger
-Status: bereit · Branch: feature/klein-ui-desktop-9 · Review: am Ende
+Status: erledigt · Branch: feature/klein-ui-desktop-9 · Review: am Ende
 Spec: docs/features/klein-ui-desktop-9.md (Roadmap R-2190)
 Heavy: linux-full — der echte IPC-Weg der Terminal-Eingabe zeigt sich nur in den Desktop-Journeys
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
