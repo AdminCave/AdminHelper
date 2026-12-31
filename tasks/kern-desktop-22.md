@@ -55,8 +55,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1
 
-### T5 — R-0712, R-0729: Neue Verzeichnisse in die Liste der Risikopfade  [ ]
+### T5 — R-0712, R-0729: Neue Verzeichnisse in die Liste der Risikopfade  [x]
 Komponente: scripts · Dateien: scripts/dev/review-risk.txt
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- review_scripts_test) @41157422d 2026-12-31T11:51:10+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T5.verdict.json)
 Änderung: Fünf Zeilen, damit die aus `enrollment.rs` und `frpc.rs` geschnittenen Dateien, `credman.rs` (aus dem Umfeld von `keyring_store.rs`), `password.rs` und `password/*` `security` auslösen.
 Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts_test
 Doku: keine (interne Prüfliste)
