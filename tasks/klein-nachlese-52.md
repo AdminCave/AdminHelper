@@ -24,8 +24,10 @@ heutigen Dateien setzen.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Kommentare und Sichtbarkeit)
 
-### T3 — R-2677: Grund für `Answer` im Parity-Test  [ ]
+### T3 — R-2677: Grund für `Answer` im Parity-Test  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.parity.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- types.parity) @4a59cc019 2026-12-31T15:38:44+01:00
+Review: approve (.ah-out/review/klein-nachlese-52/T3.verdict.json)
 Änderung: Der Grund nennt `Answer` nicht mehr „test-local stand-in“, sondern was der Typ im Code ist.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- types.parity
 Doku: keine (Test)
