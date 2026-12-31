@@ -1,0 +1,50 @@
+# klein-tests-desktop-10 — Task-Ledger
+Status: geplant · Branch: feature/klein-tests-desktop-10 · Review: pro Task
+Spec: docs/features/klein-tests-desktop-10.md (Roadmap R-2346, R-2349, R-2350, R-2412, R-2413, R-2414, R-2436)
+Heavy: none — Testcode, kein Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — R-2436: pid-Datei des Stubs unter Last  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp/tests.rs
+Änderung: Frist von check_rdp_auth im Test so lang, dass der Stub sicher gestartet ist (3 s), der Stub schläft 60 s, die Obergrenze 30 s. Dauerlauf 50x.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests)
+Beweis: kern-desktop-9 T6 verify 2026-12-09, rdp-Test rot bei Last 13,6 (os error NotFound auf der pid-Datei)
+Dedup-Key: bug:desktop:apps/desktop/src-tauri/src/connection/rdp.rs:check_rdp_auth_gives_up_at_its_deadline_and_reaps_the_child
+
+### T2 — R-2414: Platzhalter-Adressen nach RFC 5737  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/connection/rdp_logic.rs
+Änderung: 192.168.x in Testdaten durch 192.0.2.x ersetzen; der Fall „private LAN IP“ bleibt.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests)
+
+### T3 — R-2346: Test des Lese-Timeouts  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/Cargo.toml
+Änderung: Ein Server, der annimmt und nie antwortet, mit pausierter tokio-Uhr (dev-Feature test-util): der Client aus with_timeouts endet mit is_timeout nach READ_TIMEOUT.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests)
+
+### T4 — R-2349: Fensterprüfung aus der Quelle ableiten  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands/tests.rs
+Änderung: Jeder terminal_*/sftp_*-Befehl mit window-Parameter muss eine Prüfung tragen oder namentlich ausgenommen sein; terminal_open_ansible kommt dazu.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests)
+
+### T5 — R-2413: sftp-server suchen und Voraussetzungen nennen  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/sftp.rs, DEVELOPMENT.md
+Änderung: Kandidatenliste für den sftp-server (Debian, Fedora, Arch) mit klarer Meldung; DEVELOPMENT.md nennt sftp-server, zweite Gruppe, ssh.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: DEVELOPMENT.md
+
+### T6 — R-2412: Testverzeichnisse aufräumen  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp/tests.rs, apps/desktop/src-tauri/src/connection/rdp/rdp_file_tests.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/storage/export_csv_tests.rs
+Änderung: Verzeichnisse, die nur im Erfolgsfall oder gar nicht gelöscht werden, bekommen einen Drop-Aufräumer; write_rdp_file bekommt für den Test ein Zielverzeichnis, damit er nicht im echten Temp fegt.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests und ein interner Parameter)
+
+### T7 — R-2350: Wartegrenzen und Negativnachweise  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/connection/rdp/tests.rs, apps/desktop/src-tauri/src/launcher/tests.rs, apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/pty.rs, apps/desktop/src-tauri/src/storage/settings_tests.rs, apps/desktop/src-tauri/src/migration/tests.rs, apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/workspace/tests.rs
+Änderung: Positive Test-Wartegrenzen auf 30 s (Fristen, die der Test selbst prüft, bleiben); Negativnachweise warten erst, bis der blockierende Thread „gestartet“ gemeldet hat. Mehr als acht Dateien: dieselbe mechanische Änderung.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests)
