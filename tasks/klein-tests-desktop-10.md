@@ -39,8 +39,10 @@ Review: approve (.ah-out/review/klein-tests-desktop-10/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
 
-### T5 — R-2413: sftp-server suchen und Voraussetzungen nennen  [ ]
+### T5 — R-2413: sftp-server suchen und Voraussetzungen nennen  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/sftp.rs, DEVELOPMENT.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @11ab2215e 2026-12-31T13:38:02+01:00
+Review: approve (.ah-out/review/klein-tests-desktop-10/T5.verdict.json)
 Änderung: Kandidatenliste für den sftp-server (Debian, Fedora, Arch) mit klarer Meldung; DEVELOPMENT.md nennt sftp-server, zweite Gruppe, ssh.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: DEVELOPMENT.md

@@ -878,7 +878,12 @@ mod tests {
         use sha2::{Digest, Sha256};
 
         /// OpenSSH's own server end of the subsystem: the tests run it in place of `ssh`.
-        const SERVER: &str = "/usr/lib/openssh/sftp-server";
+        /// Where the distributions put it: Debian, Fedora, Arch.
+        const SERVERS: [&str; 3] = [
+            "/usr/lib/openssh/sftp-server",
+            "/usr/libexec/openssh/sftp-server",
+            "/usr/lib/ssh/sftp-server",
+        ];
 
         /// A private folder that goes with the test.
         struct Scratch(PathBuf);
@@ -900,12 +905,12 @@ mod tests {
 
         /// The program and argv of a channel whose server starts in `dir`.
         fn server(dir: &Path) -> (&'static OsStr, Vec<String>) {
-            assert!(
-                Path::new(SERVER).exists(),
-                "{SERVER} is missing: install openssh-sftp-server"
-            );
+            let found = SERVERS.iter().find(|path| Path::new(path).exists());
+            let found = found.unwrap_or_else(|| {
+                panic!("no sftp-server at {SERVERS:?}: install openssh-sftp-server")
+            });
             (
-                OsStr::new(SERVER),
+                OsStr::new(found),
                 vec!["-d".into(), dir.display().to_string()],
             )
         }
