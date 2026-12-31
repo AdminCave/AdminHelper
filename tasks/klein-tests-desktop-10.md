@@ -31,8 +31,10 @@ Review: approve (.ah-out/review/klein-tests-desktop-10/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
 
-### T4 — R-2349: Fensterprüfung aus der Quelle ableiten  [ ]
+### T4 — R-2349: Fensterprüfung aus der Quelle ableiten  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands/tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @3c14cd508 2026-12-31T13:34:56+01:00
+Review: approve (.ah-out/review/klein-tests-desktop-10/T4.verdict.json)
 Änderung: Jeder terminal_*/sftp_*-Befehl mit window-Parameter muss eine Prüfung tragen oder namentlich ausgenommen sein; terminal_open_ansible kommt dazu.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)

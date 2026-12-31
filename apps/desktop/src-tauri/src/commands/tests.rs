@@ -1764,6 +1764,29 @@ fn commands_that_wait_run_on_a_blocking_thread() {
     }
 }
 
+const OWN_SESSION: [&str; 6] = [
+    "terminal_ack",
+    "terminal_attach",
+    "terminal_write",
+    "terminal_resize",
+    "terminal_close",
+    "terminal_dock",
+];
+const MAIN_ONLY: [&str; 12] = [
+    "terminal_open_ansible",
+    "terminal_open_ssh_credential",
+    "terminal_open_ssh_journal",
+    "terminal_detach",
+    "terminal_broadcast",
+    "terminal_set_broadcast",
+    "sftp_list",
+    "sftp_mkdir",
+    "sftp_upload",
+    "sftp_upload_dropped",
+    "sftp_download",
+    "sftp_cancel",
+];
+
 /// The label check is the half of the window boundary the capability files do not carry;
 /// a command that drops it would let a detached window reach any session.
 #[test]
@@ -1780,31 +1803,13 @@ fn terminal_commands_check_the_window_that_calls_them() {
         let body = &source[start..];
         body[..body.find("\n}\n").expect("end of the command")].to_string()
     };
-    for name in [
-        "terminal_attach",
-        "terminal_write",
-        "terminal_resize",
-        "terminal_close",
-        "terminal_dock",
-    ] {
+    for name in OWN_SESSION {
         assert!(
             body(name).contains("may_reach(window.label(), id)?;"),
             "{name} does not check the calling window"
         );
     }
-    for name in [
-        "terminal_open_ssh_credential",
-        "terminal_open_ssh_journal",
-        "terminal_detach",
-        "terminal_broadcast",
-        "terminal_set_broadcast",
-        "sftp_list",
-        "sftp_mkdir",
-        "sftp_upload",
-        "sftp_upload_dropped",
-        "sftp_download",
-        "sftp_cancel",
-    ] {
+    for name in MAIN_ONLY {
         assert!(
             body(name).contains("if window.label() != pty::MAIN {"),
             "{name} does not check for main"
@@ -1814,6 +1819,24 @@ fn terminal_commands_check_the_window_that_calls_them() {
         body("terminal_open_ssh").contains("may_open_terminal(window.label())?;"),
         "terminal_open_ssh does not check the calling window"
     );
+    // Every command of the two families that learns its caller is in one of the lists, or
+    // named here: terminal_close_all closes only what the calling window shows.
+    let listed: std::collections::BTreeSet<&str> = OWN_SESSION
+        .into_iter()
+        .chain(MAIN_ONLY)
+        .chain(["terminal_open_ssh", "terminal_close_all"])
+        .collect();
+    let windowed: std::collections::BTreeSet<&str> = source
+        .split("#[tauri::command]\n")
+        .skip(1)
+        .filter_map(|command| {
+            let signature = &command[..command.find(" {\n")?];
+            let name = signature.split("fn ").nth(1)?.split(['(', '<']).next()?;
+            let family = name.starts_with("terminal_") || name.starts_with("sftp_");
+            (family && signature.contains("tauri::Window")).then_some(name)
+        })
+        .collect();
+    assert_eq!(windowed, listed, "commands (left) and lists (right) differ");
     // close would report every dock and every sign-out as a close through the title bar.
     for name in ["terminal_dock", "logout"] {
         let body = body(name);
