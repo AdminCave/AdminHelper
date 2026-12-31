@@ -7,7 +7,7 @@ use super::{
     enroll_with_token_in, list_workspaces_in, may_open_terminal, may_reach, open_launcher_with,
     open_workspace_in, pin_server_cert_in, reject_foreign_port, reject_foreign_targets,
     reset_device_identity_in, reset_server_cert_pin_in, run_with_deadline, save_workspace_in,
-    sign_in_target, ssh_credential_spawn, ssh_journal_spawn, ssh_spawn, sync_source,
+    sign_in_target, ssh_credential_spawn, ssh_journal_spawn, ssh_spawn, sync_source, typed_input,
     with_control_master, with_sftp,
 };
 
@@ -29,6 +29,8 @@ use std::process::ExitStatus;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::{fs, io};
+use tauri::http::HeaderMap;
+use tauri::ipc::InvokeBody;
 
 #[tokio::test]
 async fn run_with_deadline_returns_ok_for_fast_work() {
@@ -1782,6 +1784,36 @@ const MAIN_ONLY: [&str; 12] = [
     "sftp_download",
     "sftp_cancel",
 ];
+
+#[test]
+fn typed_input_takes_the_raw_body_and_the_json_array_of_the_fallback() {
+    let header = |id: &str| {
+        let mut headers = HeaderMap::new();
+        headers.insert("terminal-id", id.parse().expect("header value"));
+        headers
+    };
+    let bytes = vec![3, 13, 255];
+    for body in [
+        InvokeBody::Raw(bytes.clone()),
+        InvokeBody::Json(serde_json::json!([3, 13, 255])),
+    ] {
+        assert_eq!(
+            typed_input(&header("7"), &body).unwrap(),
+            (7, bytes.clone())
+        );
+        for headers in [HeaderMap::new(), header("seven"), header("-1")] {
+            assert!(typed_input(&headers, &body).is_err(), "{headers:?}");
+        }
+    }
+    for value in [
+        serde_json::json!([256]),
+        serde_json::json!("ls"),
+        serde_json::json!({ "data": [1] }),
+    ] {
+        let body = InvokeBody::Json(value);
+        assert!(typed_input(&header("7"), &body).is_err(), "{body:?}");
+    }
+}
 
 /// The label check is the half of the window boundary the capability files do not carry;
 /// a command that drops it would let a detached window reach any session.

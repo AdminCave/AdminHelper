@@ -10,8 +10,10 @@ Heavy: linux-full — der echte IPC-Weg der Terminal-Eingabe zeigt sich nur in d
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — terminal_write nimmt den rohen Body (R-2190)  [ ]
+### T1 — terminal_write nimmt den rohen Body (R-2190)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- commands::) @0d911aed0 2026-12-31T18:05:38+01:00
+Review: am Ende (Branch-Review)
 Änderung: `terminal_write` nimmt `tauri::ipc::Request` statt `id` und `data`: Id aus dem Header `terminal-id`, Bytes aus `InvokeBody::Raw` oder dem JSON-Zahlenarray des postMessage-Wegs; alles andere ist ein Validierungsfehler. `may_reach` bleibt vor dem Schreiben. Test der Zerlegung: beide Body-Formen, fehlende und kaputte Id, fremder Body.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- commands::
 Doku: → T2
