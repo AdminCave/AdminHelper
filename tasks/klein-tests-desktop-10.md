@@ -70,3 +70,7 @@ Review: approve (.ah-out/review/klein-tests-desktop-10/T8.verdict.json)
 Änderung: Die Testverzeichnisse, die T6 nicht erfasst hat (nach PID oder Zufallsname, nur im Erfolgsfall gelöscht), hängen an einem gemeinsamen Drop-Aufräumer (test_dir.rs, SPDX). Mehr als acht Dateien: dieselbe mechanische Änderung.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
+
+## Entscheidungen
+
+- R-2412, „echter Credential Manager“: password/tests.rs raeumt seinen Probeeintrag schon ueber einen Drop-Aufraeumer weg; nichts geaendert.
