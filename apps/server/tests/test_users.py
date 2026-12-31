@@ -232,6 +232,13 @@ class TestUserResponseShape:
         assert expected["created_at"].endswith("Z")
         return expected
 
+    def _assert_same(self, body, expected):
+        # Nothing orders server_ids: two loads of the same assignments may swap them.
+        def ordered(user):
+            return {**user, "server_ids": sorted(user["server_ids"])}
+
+        assert ordered(body) == ordered(expected)
+
     def test_created_at_is_rfc3339_utc(self, test_client, admin_user, db_session):
         # format: date-time promises an offset (R-0064): the API writes UTC with Z.
         res = test_client.get("/api/users", headers=_admin_headers(test_client))
@@ -246,7 +253,7 @@ class TestUserResponseShape:
         )
         assert res.status_code == 201, res.text
         assert res.json()["server_ids"] == []
-        assert res.json() == self._expected(db_session, res.json()["id"])
+        self._assert_same(res.json(), self._expected(db_session, res.json()["id"]))
 
     def test_post_with_servers(self, test_client, admin_user, db_session):
         ids = self._servers(db_session)
@@ -257,7 +264,7 @@ class TestUserResponseShape:
         )
         assert res.status_code == 201, res.text
         assert sorted(res.json()["server_ids"]) == ids
-        assert res.json() == self._expected(db_session, res.json()["id"])
+        self._assert_same(res.json(), self._expected(db_session, res.json()["id"]))
 
     def test_put_with_and_without_servers(self, test_client, admin_user, db_session):
         ids = self._servers(db_session)
@@ -273,7 +280,7 @@ class TestUserResponseShape:
             )
             assert res.status_code == 200, res.text
             assert sorted(res.json()["server_ids"]) == server_ids
-            assert res.json() == self._expected(db_session, uid)
+            self._assert_same(res.json(), self._expected(db_session, uid))
 
     def test_get_list_with_and_without_servers(self, test_client, admin_user, db_session):
         ids = self._servers(db_session)
@@ -289,4 +296,4 @@ class TestUserResponseShape:
         assert len(body) == 2
         assert {tuple(u["server_ids"]) != () for u in body.values()} == {True, False}
         for uid, got in body.items():
-            assert got == self._expected(db_session, uid)
+            self._assert_same(got, self._expected(db_session, uid))
