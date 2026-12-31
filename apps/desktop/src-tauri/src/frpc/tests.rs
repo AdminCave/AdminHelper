@@ -462,7 +462,6 @@ fn a_secret_written_over_an_open_file_is_the_owners_alone() {
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "{mode:o}");
     assert_eq!(std::fs::read(&path).unwrap(), b"new");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[cfg(unix)]
@@ -478,7 +477,6 @@ fn a_secret_is_not_written_through_a_symbolic_link() {
     assert!(super::files::write_secret(&path, b"secret").is_err());
 
     assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[cfg(windows)]
@@ -535,7 +533,6 @@ fn a_secret_carries_one_entry_for_the_current_user_alone() {
         let _ = LocalFree(Some(HLOCAL(descriptor.0)));
     }
     assert_eq!(std::fs::read(&path).unwrap(), b"new");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// A fresh directory for one test case under the system temp dir.
@@ -591,7 +588,6 @@ fn remap_visitors_config_exports_the_identity_whenever_the_checked_table_has_tls
         assert!(dir.join(VISITOR_CONFIG).is_file(), "{case}");
         let key = std::fs::read_to_string(dir.join("identity").join("key.pem")).ok();
         assert_eq!(key.as_deref(), exports.then_some("the key"), "{case}");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     // Without an enrolled identity a TLS table in dotted keys stops the start with the hint.
@@ -612,7 +608,6 @@ fn remap_visitors_config_exports_the_identity_whenever_the_checked_table_has_tls
     let error = write_visitor_config(&ctx, &dir, &dotted, &head(7400, "c0ffee")).unwrap_err();
     assert_eq!(error.code(), "ERR_KEYRING", "{error}");
     assert!(!dir.join(VISITOR_CONFIG).exists());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // The lines of frp v0.72.0's login loop (client/service.go:369, :380, :389), with the
@@ -1625,7 +1620,6 @@ async fn refresh_without_a_workspace_starts_nothing_and_leaves_the_port_registry
     assert!(lock(&state).applied.is_none());
     // No entry, for no owner.
     assert_eq!(registry.local_ports_of_others("").unwrap(), Some(vec![]));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -1751,7 +1745,6 @@ fn refresh_writes_a_windows_identity_path_through_the_serializer() {
         expected.each_ref().map(|path| Some(path.as_str()))
     );
     assert_eq!(written["visitors"][1]["bindPort"].as_integer(), Some(23001));
-    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[tokio::test]
@@ -2030,7 +2023,6 @@ fn runtime_files_lie_in_the_run_dir_of_the_workspace() {
         let mode = std::fs::metadata(&run).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700, "{}", run.display());
     }
-    std::fs::remove_dir_all(&base).unwrap();
 }
 
 #[tokio::test]
