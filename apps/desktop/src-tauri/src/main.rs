@@ -12,11 +12,14 @@ mod capabilities;
 mod commands;
 mod connection;
 mod context;
+#[cfg(target_os = "windows")]
+mod credman;
 mod diagnostics;
 mod doc_link;
 mod enrollment;
 mod error;
 mod frpc;
+mod fsutil;
 mod http_client;
 mod keyring_store;
 mod launcher;

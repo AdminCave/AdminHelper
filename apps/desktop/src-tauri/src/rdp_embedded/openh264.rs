@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::{self, Read, Write as _};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -23,6 +23,7 @@ use ironrdp_egfx::decode::{H264Decoder, OpenH264Decoder, YuvMatrix};
 use openh264::OpenH264API;
 use sha2::{Digest, Sha256};
 
+use crate::fsutil::fill_private;
 use crate::http_client;
 
 /// The one release the desktop loads, ABI 8 like the 2.6.0 that `openh264` 0.9 is built against;
@@ -115,24 +116,12 @@ fn write_library(dir: &Path, library: &[u8], removals: u64) -> Result<PathBuf, S
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
     let path = dir.join(FILE_NAME);
     let part = dir.join(format!(".{FILE_NAME}.part-{}", std::process::id()));
-    let written = write_private(&part, library).and_then(|()| fs::rename(&part, &path));
+    let written = fill_private(&part, library).and_then(|()| fs::rename(&part, &path));
     if let Err(error) = written {
         let _ = fs::remove_file(&part);
         return Err(format!("cannot write {}: {error}", path.display()));
     }
     Ok(path)
-}
-
-fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }
 
 async fn download() -> Result<Vec<u8>, String> {
@@ -265,6 +254,8 @@ pub(crate) fn decoder_factory(path: PathBuf) -> H264DecoderFactory {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+
     use super::*;
     use openh264::encoder::{Encoder, EncoderConfig};
     use openh264::formats::{RgbaSliceU8, YUVBuffer};

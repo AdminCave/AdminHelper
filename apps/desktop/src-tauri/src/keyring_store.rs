@@ -9,8 +9,7 @@
 //! happens once instead of drifting across four copies.
 //!
 //! On Unix this is the `keyring` crate; on Windows it delegates to the Windows
-//! Credential Manager wrappers in [`crate::password`] (the platform storage
-//! layer). The RDP passwords live here on Windows as well (R-0431); only for a
+//! Credential Manager wrappers in `crate::credman`. The RDP passwords live here on Windows as well (R-0431); only for a
 //! start of `mstsc.exe` does `password` write a `TERMSRV/` entry of its own,
 //! which mstsc reads, and removes it after the start (`password::termsrv_plan`).
 //!
@@ -269,13 +268,13 @@ mod parted {
     #[cfg(target_os = "windows")]
     impl Entries for CredentialManager {
         fn write(&self, key: &str, value: &str) -> Result<(), AppError> {
-            crate::password::windows_store_credential(key, "adminhelper", value)
+            crate::credman::windows_store_credential(key, "adminhelper", value)
         }
         fn read(&self, key: &str) -> Result<Option<String>, AppError> {
-            crate::password::windows_try_read_credential(key)
+            crate::credman::windows_try_read_credential(key)
         }
         fn remove(&self, key: &str) -> Result<(), AppError> {
-            crate::password::windows_delete_credential(key)
+            crate::credman::windows_delete_credential(key)
         }
     }
 
@@ -720,7 +719,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     impl Drop for ProbeEntry {
         fn drop(&mut self) {
-            let _ = crate::password::windows_delete_credential(&self.0);
+            let _ = crate::credman::windows_delete_credential(&self.0);
         }
     }
 
@@ -735,7 +734,7 @@ mod tests {
     fn on_windows_try_get_reads_a_stored_value() {
         let key = probe_key();
         let _entry = ProbeEntry(key.clone());
-        crate::password::windows_store_credential(&key, "adminhelper", "pin ✓").unwrap();
+        crate::credman::windows_store_credential(&key, "adminhelper", "pin ✓").unwrap();
         assert_eq!(os_try_get(&key).unwrap().as_deref(), Some("pin ✓"));
     }
 
@@ -746,9 +745,9 @@ mod tests {
 
         let key = probe_key();
         let _entry = ProbeEntry(key.clone());
-        crate::password::windows_store_credential(&key, "adminhelper", "pin").unwrap();
+        crate::credman::windows_store_credential(&key, "adminhelper", "pin").unwrap();
         {
-            let _failing = crate::password::fail_cred_read(ERROR_NO_SUCH_LOGON_SESSION);
+            let _failing = crate::credman::fail_cred_read(ERROR_NO_SUCH_LOGON_SESSION);
             let code = ERROR_NO_SUCH_LOGON_SESSION.0.to_string();
             assert!(matches!(
                 os_try_get(&key),
@@ -756,7 +755,7 @@ mod tests {
             ));
         }
         {
-            let _failing = crate::password::fail_cred_read(ERROR_NOT_FOUND);
+            let _failing = crate::credman::fail_cred_read(ERROR_NOT_FOUND);
             assert!(matches!(os_try_get(&key), Ok(None)));
         }
         // Without a guard the read reaches the Credential Manager again.
@@ -782,12 +781,12 @@ mod tests {
         let first_part = format!("{key}|part|0|0");
         os_set(&key, &value).unwrap();
         assert_eq!(os_try_get(&key).unwrap().as_deref(), Some(value.as_str()));
-        assert!(crate::password::windows_try_read_credential(&first_part)
+        assert!(crate::credman::windows_try_read_credential(&first_part)
             .unwrap()
             .is_some());
         os_delete(&key).unwrap();
         assert!(matches!(os_try_get(&key), Ok(None)));
-        assert!(crate::password::windows_try_read_credential(&first_part)
+        assert!(crate::credman::windows_try_read_credential(&first_part)
             .unwrap()
             .is_none());
     }
