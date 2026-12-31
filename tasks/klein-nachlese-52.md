@@ -27,11 +27,11 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- types.parity
 Doku: keine (Test)
 
 ### T4 — R-2677: Doku zur Portkarte (DE+EN)  [ ]
-Komponente: docs · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/desktop.html, docs/en/developer/desktop.html
+Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/desktop.html, docs/en/developer/desktop.html
 Änderung: Abhilfe bei unlesbarer Portkarte auch für einen Server-Workspace ohne Tunnel; Dateiliste um
 `port-registry.json.unreadable`; laufende Visitors können beim Neuaufbau der Karte neue lokale Ports bekommen (am
 Code belegen).
-Verify: bash scripts/dev/verify.sh docs --strict
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Task-Review: am Ende
 Doku: die vier Dateien
 
