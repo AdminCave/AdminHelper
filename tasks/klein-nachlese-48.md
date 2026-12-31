@@ -1,5 +1,5 @@
 # klein-nachlese-48 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-48 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-48 · Review: pro Task
 Spec: docs/features/klein-nachlese-48.md (Roadmap R-0760, R-2681, R-2683)
 Heavy: linux-full — apps/agent ändert sich; nächtlicher Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -39,8 +39,10 @@ entfällt, wo der Wächter es schon tut; ein Verzeichnis ohne Wächter in `sftp.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (Tests)
 
-### T5 — R-2683: Satz zu den neuen Ports und Zählweise des thread_local-Tests  [ ]
+### T5 — R-2683: Satz zu den neuen Ports und Zählweise des thread_local-Tests  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/context.rs, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- context) @a171c7ee8 2026-12-31T16:56:54+01:00
+Review: approve (.ah-out/review/klein-nachlese-48/T5.verdict.json)
 Änderung: Die Doku sagt, dass jeder Workspace mit laufendem frpc neue Ports bekommen kann, auch der schreibende.
 Der Test zählt zusätzlich die `static` im Block von `credman.rs` (genau eines).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- context
