@@ -30,8 +30,10 @@ ausdrücklich in einer Liste. Der Kommentar zu `terminal_close_all` sagt nur, wa
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- commands::
 Doku: keine (Test)
 
-### T4 — R-2681: Test-Verzeichnisse nur noch über `RemovedDir`  [ ]
+### T4 — R-2681: Test-Verzeichnisse nur noch über `RemovedDir`  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp/tests.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/pty.rs, apps/desktop/src-tauri/src/sftp.rs, apps/desktop/src-tauri/src/terminal.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @4574d5423 2026-12-31T16:53:27+01:00
+Review: approve (.ah-out/review/klein-nachlese-48/T4.verdict.json)
 Änderung: `RemoveDir` und die Drop-Logik von `TempDir` nutzen `test_dir::RemovedDir`; `remove_dir_all` am Testende
 entfällt, wo der Wächter es schon tut; ein Verzeichnis ohne Wächter in `sftp.rs` bekommt einen.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict

@@ -32,7 +32,7 @@ fn the_rdp_file_is_utf16le_with_a_byte_order_mark() {
 #[test]
 fn each_rdp_file_gets_a_new_random_name() {
     let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-rdp-create-").unwrap();
-    let _guard = RemoveDir(dir.clone());
+    let _guard = crate::test_dir::RemovedDir(dir.clone());
     let first = create_rdp_file(&dir, b"one").unwrap();
     let second = create_rdp_file(&dir, b"two").unwrap();
     assert_ne!(first, second);
@@ -331,15 +331,6 @@ fn an_end_soon_after_the_connect_is_one_refused_login() {
         Some(RDP_LOGIN_FAILED)
     );
     assert_eq!(exit_error(false, u64::MAX), Some(RDP_CONNECT_FAILED));
-}
-
-/// Removes its directory when dropped.
-struct RemoveDir(std::path::PathBuf);
-
-impl Drop for RemoveDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 /// The stub and its directory, which goes with it, also after a red test.
