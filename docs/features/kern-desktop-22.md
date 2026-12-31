@@ -44,7 +44,8 @@ umgeschrieben: die Tests bleiben dieselben, ihre Zahl auch.
 
 **Datenmodell, API, Migrationen:** keine Änderung. Tauri-Befehle, Dateinamen und Dateiformate bleiben.
 
-**Einzige gewollte Verhaltensänderung:** `write_json_pretty` (Unix) und die Portkarte schreiben ihre Datei mit fsync vor
+**Gewollte Verhaltensänderungen:** der Umgang mit einer unlesbaren Portkarte (T9, unten). Und `write_json_pretty` (Unix)
+und die Portkarte schreiben ihre Datei mit fsync vor
 dem Umbenennen, wie die übrigen Dateien schon. Unter Windows schreibt `write_json_pretty` weiter in die bestehende Datei
 (ihre ACL bleibt); die Portkarte ersetzt dort die Datei und gibt ihr wie `prefs.json` eine eigene ACL (ein `icacls`-Lauf
 je Änderung der Karte).
@@ -52,7 +53,7 @@ je Änderung der Karte).
 **Risiken & Rollback:** Verschobene Windows-Zweige kompiliert nur der CI-Job `rust-windows`; er muss vor dem Merge
 gelaufen sein. Sichtbarkeiten wachsen höchstens auf `pub(super)` oder `pub(crate)`. Rollback je Task: Revert.
 
-**Doku-Impact:** keine Seite (internes Refactoring); `docs/developer/` nennt einzelne Dateien und wird in T8 geprüft.
+**Doku-Impact:** `docs/developer/desktop.html` (Dateinamen, T8; Portkarte, T9) und `docs/admin/frp-tunnel.html` (Meldung, T9), je DE+EN.
 
 **Entschieden (Kevin 2026-12-31):**
 1. `enrollment/*`, `frpc/*`, `credman.rs`, `password.rs` und `password/*` kommen in die Liste der Risikopfade

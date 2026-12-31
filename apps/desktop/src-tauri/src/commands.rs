@@ -467,16 +467,19 @@ where
 
 /// Rejects `connection` if it goes to a loopback port of another workspace's tunnel
 /// ([`tunnel::reject_foreign_port`]), by the port map of the device and the workspace of this
-/// process; the launcher has none and opens nothing. The map's file lock may wait: on a blocking
-/// thread only.
+/// process; the launcher has none and opens nothing. While the map does not parse, no connection
+/// to this machine passes ([`tunnel::reject_this_machine`]). The map's file lock may wait: on a
+/// blocking thread only.
 pub(crate) fn reject_foreign_port(
     ctx: &AppContext,
     connection: &Connection,
     bindings: &[VisitorBinding],
 ) -> Result<(), AppError> {
     let owner = ctx.workspace()?.id.to_string();
-    let others = PortRegistry::new(ctx.base()).local_ports_of_others(&owner)?;
-    tunnel::reject_foreign_port(connection, &others, bindings)
+    match PortRegistry::new(ctx.base()).local_ports_of_others(&owner)? {
+        Some(others) => tunnel::reject_foreign_port(connection, &others, bindings),
+        None => tunnel::reject_this_machine(connection, bindings),
+    }
 }
 
 /// Opens nothing at a loopback port of another workspace's tunnel; one a visitor of the frpc that

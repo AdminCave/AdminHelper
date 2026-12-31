@@ -1597,7 +1597,8 @@ async fn refresh_takes_the_port_registry_owner_from_the_workspace() {
     for local in locals[1] {
         assert!(FALLBACK_PORTS.contains(&local), "{locals:?}");
     }
-    let mut others = ports.registry.local_ports_of_others("w-0000000b").unwrap();
+    let others = ports.registry.local_ports_of_others("w-0000000b");
+    let mut others = others.unwrap().unwrap();
     others.sort_unstable();
     let mut first = locals[0];
     first.sort_unstable();
@@ -1629,7 +1630,7 @@ async fn refresh_without_a_workspace_starts_nothing_and_leaves_the_port_registry
     assert_eq!(sidecar.spawns.get(), 0);
     assert!(lock(&state).applied.is_none());
     // No entry, for no owner.
-    assert!(registry.local_ports_of_others("").unwrap().is_empty());
+    assert_eq!(registry.local_ports_of_others("").unwrap(), Some(vec![]));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

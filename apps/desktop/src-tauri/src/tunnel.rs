@@ -277,19 +277,8 @@ pub fn reject_foreign_port(
     others: &[u16],
     bindings: &[VisitorBinding],
 ) -> Result<(), AppError> {
-    let at_url = connection
-        .url
-        .as_deref()
-        .filter(|_| connection.kind == ConnectionKind::Web)
-        // Read as the browser gets it, a URL without a scheme included.
-        .and_then(|raw| Url::parse(&validate_web_url(raw).ok()?).ok())
-        .and_then(|url| {
-            let loopback = url.host().is_some_and(|host| is_loopback(&host));
-            loopback.then_some(Loopback::At(url.port_or_known_default()?))
-        });
-    let own = |port: u16| bindings.iter().any(|binding| binding.local_port == port);
-    let foreign = |port: &u16| others.contains(port) && !own(*port);
-    for target in host_targets(connection).into_iter().chain(at_url) {
+    let foreign = |port: &u16| others.contains(port) && !is_own(bindings, *port);
+    for target in targets(connection) {
         match target {
             Loopback::At(port) if foreign(&port) => {
                 return Err(AppError::Connection(format!(
@@ -310,6 +299,46 @@ pub fn reject_foreign_port(
         }
     }
     Ok(())
+}
+
+/// Rejects `connection` if it goes to this machine, whatever the port, unless a visitor of this
+/// workspace's frpc (`bindings`) listens there: for a port map that does not parse, where any port
+/// may belong to the tunnel of another workspace. The target is as in [`reject_foreign_port`].
+pub fn reject_this_machine(
+    connection: &Connection,
+    bindings: &[VisitorBinding],
+) -> Result<(), AppError> {
+    let own = |target| matches!(target, Loopback::At(port) if is_own(bindings, port));
+    if targets(connection).into_iter().all(own) {
+        return Ok(());
+    }
+    Err(AppError::Connection(
+        "the port map of the tunnels on this machine cannot be read, so this connection may lead \
+         to the tunnel of another workspace; start the tunnel of a server workspace, which writes \
+         the map anew"
+            .to_string(),
+    ))
+}
+
+/// Whether a visitor of this workspace's frpc listens on `port`.
+fn is_own(bindings: &[VisitorBinding], port: u16) -> bool {
+    bindings.iter().any(|binding| binding.local_port == port)
+}
+
+/// Where `connection` reaches this machine: by its host ([`host_targets`]), a web one also by its
+/// URL.
+fn targets(connection: &Connection) -> Vec<Loopback> {
+    let at_url = connection
+        .url
+        .as_deref()
+        .filter(|_| connection.kind == ConnectionKind::Web)
+        // Read as the browser gets it, a URL without a scheme included.
+        .and_then(|raw| Url::parse(&validate_web_url(raw).ok()?).ok())
+        .and_then(|url| {
+            let loopback = url.host().is_some_and(|host| is_loopback(&host));
+            loopback.then_some(Loopback::At(url.port_or_known_default()?))
+        });
+    host_targets(connection).into_iter().chain(at_url).collect()
 }
 
 /// Where a target reaches this machine.
@@ -1120,6 +1149,34 @@ mod tests {
                 "{conn:?}"
             );
             assert!(reject_foreign_port(conn, &[], &[]).is_ok(), "{conn:?}");
+        }
+    }
+
+    #[test]
+    fn without_a_readable_port_map_this_machine_is_refused_at_any_port_but_an_own() {
+        let own = [binding("db-visitor", 6000, 23000)];
+        let refused = [
+            literal(ConnectionKind::Ssh, "127.0.0.1", 22),
+            literal(ConnectionKind::Ssh, "localhost", 6000),
+            literal(ConnectionKind::Ssh, "ssh://localhost:6001", 22),
+            literal(ConnectionKind::Rdp, "[::1]:23000", 3389),
+            // A host the check cannot read may name this machine.
+            literal(ConnectionKind::Ssh, "fe80::1%eth0", 22),
+            web("http://localhost"),
+        ];
+        for conn in &refused {
+            let result = reject_this_machine(conn, &own);
+            assert_eq!(result.unwrap_err().code(), "ERR_CONNECTION", "{conn:?}");
+        }
+        let passed = [
+            literal(ConnectionKind::Ssh, "127.0.0.1", 23000),
+            web("http://127.0.0.1:23000/status"),
+            literal(ConnectionKind::Ssh, "192.0.2.10", 22),
+            literal(ConnectionKind::Rdp, "db01.example", 3389),
+            web("https://example.com"),
+        ];
+        for conn in &passed {
+            assert!(reject_this_machine(conn, &own).is_ok(), "{conn:?}");
         }
     }
 

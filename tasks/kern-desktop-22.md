@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-22 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-22 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-22 · Review: pro Task
 Spec: docs/features/kern-desktop-22.md (Roadmap R-0711, R-0712, R-0713, R-0727, R-0729)
 Heavy: linux-full — Desktop-Journeys (Schlüsselbund, Tunnel, RDP, Workspaces)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -99,8 +99,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/types.p
 Doku: keine (Test)
 Abhängt von: T3, T6
 
-### T9 — R-0713: Umgang mit einer unlesbaren Portkarte  [ ]
+### T9 — R-0713: Umgang mit einer unlesbaren Portkarte  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/tunnel.rs, apps/desktop/src-tauri/src/frpc/tests.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/features/kern-desktop-22.md, changelog.d/kern-desktop-22.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @30e53c7ea 2026-12-31T12:07:11+01:00
+Review: approve (.ah-out/review/kern-desktop-22/T9.verdict.json)
 Änderung: Eine Karte, die sich nicht lesen lässt, gilt beim Prüfen einer Verbindung nicht mehr als leer; der Tunnelabgleich legt sie beiseite und schreibt eine neue. Erst der rote Test.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/developer/desktop.html, docs/admin/frp-tunnel.html (DE+EN), changelog.d/kern-desktop-22.md

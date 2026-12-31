@@ -159,6 +159,38 @@ fn foreign_port_check_reads_the_port_map_as_the_workspace_of_this_process() {
 }
 
 #[test]
+fn foreign_port_check_refuses_this_machine_while_the_port_map_does_not_parse() {
+    let dir = std::env::temp_dir().join(format!("ah-commands-broken-map-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let map = dir.join("port-registry.json");
+    std::fs::write(&map, b"{\"entries\": [").unwrap();
+    let ctx = &AppContext::of(&dir, "w-0000000a");
+
+    let refused = reject_foreign_port(ctx, &loopback(23005), &[]).unwrap_err();
+    assert_eq!(refused.code(), "ERR_CONNECTION");
+    assert!(
+        refused
+            .to_string()
+            .starts_with("the port map of the tunnels"),
+        "{refused}"
+    );
+    let elsewhere = Connection {
+        host: Some("192.0.2.10".to_string()),
+        ..loopback(23005)
+    };
+    assert!(reject_foreign_port(ctx, &elsewhere, &[]).is_ok());
+    // The check leaves the file to the reconciliation of the tunnel.
+    assert_eq!(std::fs::read(&map).unwrap(), b"{\"entries\": [");
+
+    PortRegistry::new(&dir)
+        .assign("w-0000000b", &[("db-visitor".to_string(), 23005)], false)
+        .unwrap();
+    assert!(reject_foreign_port(ctx, &loopback(23006), &[]).is_ok());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn ansible_targets_to_a_foreign_tunnel_port_are_refused() {
     let dir = std::env::temp_dir().join(format!("ah-commands-ansible-port-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

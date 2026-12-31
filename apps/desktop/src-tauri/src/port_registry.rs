@@ -34,6 +34,8 @@ const MAX_FALLBACK_PORTS: usize = 250;
 
 const REGISTRY_FILE: &str = "port-registry.json";
 const LOCK_FILE: &str = "port-registry.lock";
+/// Where [`PortRegistry::assign`] keeps a map that does not parse; the next one replaces it.
+const BROKEN_FILE: &str = "port-registry.json.unreadable";
 
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 struct Registry {
@@ -68,7 +70,8 @@ impl PortRegistry {
     /// a port as [`free_port`] picks it, unless it replaces an entry of `owner` for the same server
     /// port: a visitor the server renamed keeps its port. The entries of `owner` for visitors not
     /// given go. More than [`MAX_VISITORS`] visitors, or a visitor that would take `owner` past
-    /// [`MAX_FALLBACK_PORTS`], is an error, and the map stays as it was.
+    /// [`MAX_FALLBACK_PORTS`], is an error, and the map stays as it was. A map that does not parse
+    /// is set aside as [`BROKEN_FILE`], and a new one starts with the visitors given.
     pub fn assign(
         &self,
         owner: &str,
@@ -82,7 +85,9 @@ impl PortRegistry {
             )));
         }
         let _lock = self.lock()?;
-        let loaded = self.load()?;
+        let read = self.load()?;
+        let broken = read.is_none();
+        let loaded = read.unwrap_or_default();
         let given = |entry: &Entry| visitors.iter().any(|(name, _)| *name == entry.visitor);
         let (mut entries, mut replaced): (Vec<Entry>, Vec<Entry>) = loaded
             .entries
@@ -149,23 +154,26 @@ impl PortRegistry {
             assigned.push((name.clone(), local_port));
         }
         let updated = Registry { entries };
-        if updated != loaded {
+        if broken {
+            self.keep_broken();
+        }
+        if broken || updated != loaded {
             self.store(&updated)?;
         }
         Ok(assigned)
     }
 
     /// The local ports of every owner but `owner`: they lead to the visitors of another
-    /// workspace.
-    pub fn local_ports_of_others(&self, owner: &str) -> Result<Vec<u16>, AppError> {
+    /// workspace. `None` if the map does not parse: any port may be one of them.
+    pub fn local_ports_of_others(&self, owner: &str) -> Result<Option<Vec<u16>>, AppError> {
         let _lock = self.lock()?;
-        Ok(self
-            .load()?
-            .entries
-            .into_iter()
-            .filter(|entry| entry.owner != owner)
-            .map(|entry| entry.local_port)
-            .collect())
+        Ok(self.load()?.map(|map| {
+            map.entries
+                .into_iter()
+                .filter(|entry| entry.owner != owner)
+                .map(|entry| entry.local_port)
+                .collect()
+        }))
     }
 
     /// Hands the entries of `from` to `to`, local ports and all. Where `to` has an entry for the
@@ -223,10 +231,14 @@ impl PortRegistry {
         self.update(|entries| entries.retain(|entry| owners.contains(&entry.owner.as_str())))
     }
 
-    /// Applies `change` to the entries under the lock and writes the map if that changed it.
+    /// Applies `change` to the entries under the lock and writes the map if that changed it. A map
+    /// that does not parse stays as it is, for [`Self::assign`] to replace: without it, the ports
+    /// of the other workspaces would count as free to connect to.
     fn update(&self, change: impl FnOnce(&mut Vec<Entry>)) -> Result<(), AppError> {
         let _lock = self.lock()?;
-        let loaded = self.load()?;
+        let Some(loaded) = self.load()? else {
+            return Ok(());
+        };
         let mut updated = Registry {
             entries: loaded.entries.clone(),
         };
@@ -245,17 +257,27 @@ impl PortRegistry {
         Ok(file)
     }
 
-    /// The map on disk; empty if there is none or it does not parse. Under the lock only.
-    fn load(&self) -> Result<Registry, AppError> {
+    /// The map on disk, empty if there is none; `None` if it does not parse. Under the lock only.
+    fn load(&self) -> Result<Option<Registry>, AppError> {
         let bytes = match fs::read(self.dir.join(REGISTRY_FILE)) {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Registry::default()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Some(Registry::default())),
             Err(e) => return Err(e.into()),
         };
-        Ok(serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-            log::warn!("{REGISTRY_FILE} does not parse, the port map starts empty: {e}");
-            Registry::default()
-        }))
+        Ok(serde_json::from_slice(&bytes)
+            .inspect_err(|e| log::warn!("{REGISTRY_FILE} does not parse: {e}"))
+            .ok())
+    }
+
+    /// Copies the map to [`BROKEN_FILE`]. A copy, not a rename: until [`Self::store`] replaces it,
+    /// the broken map stays in place, and no crash in between makes it look like an empty one.
+    /// Under the lock only.
+    fn keep_broken(&self) {
+        match fs::copy(self.dir.join(REGISTRY_FILE), self.dir.join(BROKEN_FILE)) {
+            Ok(_) => log::warn!("{REGISTRY_FILE} starts anew, the old one is {BROKEN_FILE}"),
+            // The tunnel matters more than the copy.
+            Err(e) => log::warn!("{REGISTRY_FILE} starts anew, the old one is lost: {e}"),
+        }
     }
 
     /// Replaces the map on disk at once: a crash leaves the old file or the new one. Under the
@@ -326,8 +348,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        AppError, PortRegistry, DEFAULT_OWNER, FALLBACK_PORTS, LOCK_FILE, MAX_FALLBACK_PORTS,
-        MAX_VISITORS, REGISTRY_FILE,
+        AppError, PortRegistry, BROKEN_FILE, DEFAULT_OWNER, FALLBACK_PORTS, LOCK_FILE,
+        MAX_FALLBACK_PORTS, MAX_VISITORS, REGISTRY_FILE,
     };
 
     /// A fresh directory for one test case under the system temp dir.
@@ -641,19 +663,54 @@ mod tests {
 
     #[test]
     fn port_registry_starts_a_broken_file_empty() {
-        let dir = scratch_dir("broken");
+        for (case, broken) in [("torn", &b"{\"entries\": [\xff"[..]), ("empty", b"")] {
+            let dir = scratch_dir(&format!("broken-{case}"));
+            fs::create_dir_all(&dir).unwrap();
+            let path = dir.join(REGISTRY_FILE);
+            fs::write(&path, broken).unwrap();
+            let port = free_port();
+
+            let assigned = PortRegistry::new(&dir)
+                .assign(DEFAULT_OWNER, &[visitor("ssh", port)], false)
+                .unwrap();
+
+            assert_eq!(assigned, [visitor("ssh", port)]);
+            let written: serde_json::Value =
+                serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            assert_eq!(written["entries"].as_array().unwrap().len(), 1);
+            assert_eq!(fs::read(dir.join(BROKEN_FILE)).unwrap(), broken, "{case}");
+            fs::remove_dir_all(&dir).ok();
+        }
+    }
+
+    #[test]
+    fn port_registry_replaces_a_broken_file_without_any_visitor_too() {
+        let dir = scratch_dir("broken-no-visitor");
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(REGISTRY_FILE);
-        fs::write(&path, b"{\"entries\": [\xff").unwrap();
-        let port = free_port();
+        fs::write(dir.join(REGISTRY_FILE), b"[").unwrap();
+        let registry = PortRegistry::new(&dir);
 
-        let assigned = PortRegistry::new(&dir)
-            .assign(DEFAULT_OWNER, &[visitor("ssh", port)], false)
-            .unwrap();
+        assert!(registry.assign("mine", &[], false).unwrap().is_empty());
 
-        assert_eq!(assigned, [visitor("ssh", port)]);
-        let written: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert_eq!(written["entries"].as_array().unwrap().len(), 1);
+        let others = registry.local_ports_of_others("mine").unwrap();
+        assert_eq!(others, Some(Vec::new()));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn port_registry_only_assign_replaces_a_broken_file() {
+        let dir = scratch_dir("broken-kept");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(REGISTRY_FILE), b"[").unwrap();
+        let registry = PortRegistry::new(&dir);
+
+        assert_eq!(registry.local_ports_of_others("mine").unwrap(), None);
+        registry.release("mine").unwrap();
+        registry.rename_owner("mine", "other").unwrap();
+        registry.retain_owners(&["mine"]).unwrap();
+
+        assert_eq!(fs::read(dir.join(REGISTRY_FILE)).unwrap(), b"[");
+        assert!(!dir.join(BROKEN_FILE).exists());
         fs::remove_dir_all(&dir).ok();
     }
 
@@ -885,6 +942,7 @@ mod tests {
 
         let mut others = PortRegistry::new(&dir)
             .local_ports_of_others("mine")
+            .unwrap()
             .unwrap();
 
         others.sort_unstable();
@@ -892,6 +950,7 @@ mod tests {
         let empty = scratch_dir("others-empty");
         assert!(PortRegistry::new(&empty)
             .local_ports_of_others("mine")
+            .unwrap()
             .unwrap()
             .is_empty());
         fs::remove_dir_all(&dir).ok();
