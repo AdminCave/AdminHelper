@@ -13,7 +13,12 @@
 //   3. Update ./types.ts if the payload changes
 //   4. Add/adjust the function here
 
-import { Channel, invoke as tauriInvoke, type InvokeArgs } from '@tauri-apps/api/core';
+import {
+  Channel,
+  invoke as tauriInvoke,
+  type InvokeArgs,
+  type InvokeOptions,
+} from '@tauri-apps/api/core';
 import {
   availableMonitors,
   currentMonitor,
@@ -54,9 +59,10 @@ import type {
 
 // Every refusal reaches the UI as an Error (R-0709): Tauri rejects with whatever the command
 // serialised, an object or a string, and a raw object showed as "[object Object]".
-async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
+async function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
   try {
-    return await tauriInvoke<T>(cmd, args);
+    // A third argument only where one is given: the call tests compare the arguments.
+    return await (options ? tauriInvoke<T>(cmd, args, options) : tauriInvoke<T>(cmd, args));
   } catch (raw) {
     throw fromIpc(raw);
   }
@@ -372,7 +378,8 @@ export function terminalOpenSshJournal(
 // The bytes as typed. Two writes in flight for one session may reach the program in either
 // order: the caller sends the next one after the last has settled.
 export function terminalWrite(id: number, data: Uint8Array): Promise<void> {
-  return invoke('terminal_write', { id, data: Array.from(data) });
+  // The bytes are the body: as a JSON argument a paste would cost several characters a byte.
+  return invoke('terminal_write', data, { headers: { 'terminal-id': String(id) } });
 }
 
 // Tells Rust the terminal has worked through `bytes` more of the output of session `id`: past

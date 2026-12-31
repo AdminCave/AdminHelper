@@ -195,7 +195,9 @@ describe('tauri IPC inventory', () => {
 });
 
 /** Commands whose UI call passes its arguments in a variable, so no keys can be read. */
-const ARGS_NOT_LITERAL: Record<string, string> = {};
+const ARGS_NOT_LITERAL: Record<string, string> = {
+  terminal_write: 'the bytes are the raw IPC body, the session id travels in a header',
+};
 
 /** `ClientMessage` variants the UI never sends as a message, with the reason. */
 const NEVER_SENT_BY_UI: Record<string, string> = {
