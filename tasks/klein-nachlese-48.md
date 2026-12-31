@@ -1,5 +1,5 @@
 # klein-nachlese-48 — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-48 · Review: pro Task
+Status: aktiv · Branch: feature/klein-nachlese-48 · Review: pro Task
 Spec: docs/features/klein-nachlese-48.md (Roadmap R-0760, R-2681, R-2683)
 Heavy: linux-full — apps/agent ändert sich; nächtlicher Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
