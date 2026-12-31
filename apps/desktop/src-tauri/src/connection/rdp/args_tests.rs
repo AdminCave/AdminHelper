@@ -183,18 +183,16 @@ fn connection_args_map_audio_nla_off_and_leave_unset_fields_out() {
 #[test]
 fn the_rdp_client_comes_from_an_absolute_path_entry_by_its_path() {
     let case = format!("kd-rdp-path-{}", std::process::id());
-    let absolute = std::env::temp_dir().join(&case);
-    let relative = Path::new("target").join(&case);
+    let absolute = crate::test_dir::RemovedDir(std::env::temp_dir().join(&case));
+    let relative = crate::test_dir::RemovedDir(Path::new("target").join(&case));
     for (dir, name) in [(&absolute, "xfreerdp"), (&relative, "xfreerdp3")] {
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join(name), "").unwrap();
     }
-    let path_var = std::env::join_paths([&relative, &absolute]).unwrap();
+    let path_var = std::env::join_paths([&*relative, &*absolute]).unwrap();
 
     let found = detect_rdp_binary_in(&path_var);
 
-    std::fs::remove_dir_all(&absolute).unwrap();
-    std::fs::remove_dir_all(&relative).unwrap();
     assert_eq!(found.unwrap(), absolute.join("xfreerdp"));
 }
 

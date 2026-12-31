@@ -344,7 +344,7 @@ mod tests {
     use std::cell::RefCell;
     use std::fs;
     use std::net::{Ipv4Addr, TcpListener};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::Duration;
 
     use super::{
@@ -353,11 +353,11 @@ mod tests {
     };
 
     /// A fresh directory for one test case under the system temp dir.
-    fn scratch_dir(case: &str) -> PathBuf {
+    fn scratch_dir(case: &str) -> crate::test_dir::RemovedDir {
         let dir =
             std::env::temp_dir().join(format!("ah-port-registry-{case}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        dir
+        crate::test_dir::RemovedDir(dir)
     }
 
     /// Distinct ports nothing listens on right now, from the OS rather than fixed numbers. Bound

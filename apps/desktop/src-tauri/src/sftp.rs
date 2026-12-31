@@ -1564,8 +1564,10 @@ mod tests {
 
     #[test]
     fn an_upload_takes_only_the_last_pick_of_its_window() {
-        let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-pick-")
-            .expect("a private folder");
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-pick-")
+                .expect("a private folder"),
+        );
         let a = dir.join("a.txt");
         let b = dir.join("b.txt");
         std::fs::write(&a, b"a").unwrap();
@@ -1670,8 +1672,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_part_file_left_behind_is_replaced_not_written_into() {
-        let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-part-")
-            .expect("a private folder");
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-part-")
+                .expect("a private folder"),
+        );
         let part = dir.join(".x.ah-part");
         std::fs::write(&part, b"old rest").unwrap();
 
@@ -1686,8 +1690,10 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn a_link_at_the_part_file_is_not_followed() {
-        let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-link-")
-            .expect("a private folder");
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-link-")
+                .expect("a private folder"),
+        );
         let elsewhere = dir.join("elsewhere");
         std::fs::write(&elsewhere, b"keep").unwrap();
         let part = dir.join(".x.ah-part");
@@ -1705,8 +1711,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_folder_at_the_part_file_stops_the_download() {
-        let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-dir-")
-            .expect("a private folder");
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-dir-")
+                .expect("a private folder"),
+        );
         let part = dir.join(".x.ah-part");
         std::fs::create_dir(&part).unwrap();
         assert!(create_part(&part).await.is_err());

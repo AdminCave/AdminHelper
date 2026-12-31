@@ -898,24 +898,23 @@ mod tests {
         /// process gets the test CA that way, so no other test sees it as a platform root.
         #[test]
         fn tofu_handshake_with_a_ca_issued_certificate_asks_for_a_pin() {
-            let dir = std::env::temp_dir().join(format!(
+            let dir = crate::test_dir::RemovedDir(std::env::temp_dir().join(format!(
                 "ah-rdp-ca-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap()
                     .as_nanos()
-            ));
+            )));
             std::fs::create_dir(&dir).unwrap();
             write_ca_and_server_certificate(&dir);
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", CA_CHILD_TEST, "--nocapture"])
                 .env("SSL_CERT_FILE", dir.join("ca.pem"))
                 .env_remove("SSL_CERT_DIR")
-                .env(CA_CHILD_DIR, &dir)
+                .env(CA_CHILD_DIR, &*dir)
                 .output()
                 .unwrap();
-            std::fs::remove_dir_all(&dir).unwrap();
             let stdout = String::from_utf8_lossy(&out.stdout);
             assert!(
                 out.status.success(),

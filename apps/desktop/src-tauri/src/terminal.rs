@@ -349,8 +349,10 @@ mod tests {
     #[test]
     fn which_skips_relative_path_entries() {
         // cargo runs the tests in the crate folder, which holds Cargo.toml.
-        let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-which-")
-            .expect("a private folder");
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-which-")
+                .expect("a private folder"),
+        );
         std::fs::write(dir.join("Cargo.toml"), b"").unwrap();
         let path = |entries: &[&std::path::Path]| std::env::join_paths(entries).unwrap();
         let here = std::path::Path::new(".");
@@ -368,8 +370,10 @@ mod tests {
     #[test]
     fn program_path_takes_the_program_from_absolute_path_entries_only() {
         // cargo runs the tests in the crate folder, which holds Cargo.toml.
-        let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-program-")
-            .expect("a private folder");
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-program-")
+                .expect("a private folder"),
+        );
         std::fs::write(dir.join("Cargo.toml"), b"").unwrap();
         let path = |entries: &[&std::path::Path]| std::env::join_paths(entries).unwrap();
         let here = std::path::Path::new(".");
@@ -633,7 +637,9 @@ mod tests {
         use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
         use windows::Win32::System::Threading::{WaitForSingleObject, CREATE_NEW_CONSOLE};
 
-        let dir = std::env::temp_dir().join(format!("ah-terminal-console-{}", std::process::id()));
+        let dir = crate::test_dir::RemovedDir(
+            std::env::temp_dir().join(format!("ah-terminal-console-{}", std::process::id())),
+        );
         std::fs::create_dir_all(&dir).expect("temp dir");
         let report = dir.join("stdout.txt");
         let probe = format!("{HANDLE_PROBE_ARG}{}", report.display());

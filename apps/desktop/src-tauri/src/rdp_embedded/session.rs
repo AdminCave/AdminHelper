@@ -2198,11 +2198,12 @@ mod tests {
 
     #[test]
     fn drive_backend_announces_the_downloads_folder_only() {
-        let folder = std::env::temp_dir().join(format!("ah-rdp-drive-{}", std::process::id()));
+        let folder = crate::test_dir::RemovedDir(
+            std::env::temp_dir().join(format!("ah-rdp-drive-{}", std::process::id())),
+        );
         std::fs::create_dir_all(&folder).unwrap();
         let product = rdpdr_factory(&folder)
             .map(|factory| factory.build_rdpdr_backend().map_err(|e| e.to_string()));
-        let _ = std::fs::remove_dir_all(&folder);
         let product = match product {
             Ok(Ok(product)) => product,
             Ok(Err(error)) | Err(error) => panic!("no drive backend: {error}"),

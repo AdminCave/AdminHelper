@@ -6,35 +6,25 @@ use super::windows::*;
 use crate::models::{RdpPerformanceProfile, RdpWindowMode};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-// A fresh, isolated temp subdir so the sweep never touches real .rdp files; gone with the guard.
-struct ScratchDir(std::path::PathBuf);
+use crate::test_dir::RemovedDir;
 
-impl std::ops::Deref for ScratchDir {
-    type Target = std::path::Path;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl Drop for ScratchDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn scratch_dir() -> ScratchDir {
+// A fresh, isolated temp subdir so the sweep never touches real .rdp files.
+fn scratch_dir(case: &str) -> RemovedDir {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("ah-rdp-sweep-{nanos}"));
+    let dir = std::env::temp_dir().join(format!(
+        "ah-rdp-sweep-{case}-{}-{nanos}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
-    ScratchDir(dir)
+    RemovedDir(dir)
 }
 
 #[test]
 fn sweep_reaps_only_stale_adminhelper_rdp_files() {
-    let dir = scratch_dir();
+    let dir = scratch_dir("stale");
     let stale = dir.join("adminhelper-111.rdp"); // leaked by a killed session
     let fresh = dir.join("adminhelper-222.rdp"); // maybe still being read by mstsc
     let other = dir.join("keep-me.rdp"); // wrong prefix — not ours
@@ -65,7 +55,7 @@ fn sweep_reaps_only_stale_adminhelper_rdp_files() {
 fn write_rdp_file_reaps_prior_leftovers() {
     // A leaked, backdated file must be gone after the next write into its directory (which
     // sweeps first). Not the real temp dir: the sweep would reap the user's own leftovers.
-    let dir = scratch_dir();
+    let dir = scratch_dir("written");
     let leftover = dir.join("adminhelper-000-stale-test.rdp");
     std::fs::write(&leftover, "full address:s:h:3389").unwrap();
     let old = SystemTime::now() - (RDP_FILE_CLEANUP_DELAY + Duration::from_secs(5));
@@ -96,5 +86,4 @@ fn write_rdp_file_reaps_prior_leftovers() {
     );
     assert!(written.exists(), "the freshly written .rdp must exist");
     assert_eq!(&std::fs::read(&written).unwrap()[..2], &[0xFF, 0xFE]);
-    let _ = std::fs::remove_file(&written);
 }

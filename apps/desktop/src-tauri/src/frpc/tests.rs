@@ -539,10 +539,10 @@ fn a_secret_carries_one_entry_for_the_current_user_alone() {
 }
 
 /// A fresh directory for one test case under the system temp dir.
-fn scratch_dir(case: &str) -> std::path::PathBuf {
+fn scratch_dir(case: &str) -> crate::test_dir::RemovedDir {
     let dir = std::env::temp_dir().join(format!("ah-frpc-{case}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    dir
+    crate::test_dir::RemovedDir(dir)
 }
 
 #[test]
@@ -1122,8 +1122,8 @@ impl Default for FakeSidecar {
         Self {
             writes: RefCell::default(),
             spawns: Cell::default(),
-            run_dir: scratch_dir(&format!("run-{n}")),
-            data_dir: scratch_dir(&format!("data-{n}")),
+            run_dir: scratch_dir(&format!("run-{n}")).to_path_buf(),
+            data_dir: scratch_dir(&format!("data-{n}")).to_path_buf(),
         }
     }
 }
@@ -1165,7 +1165,7 @@ const OWNER: &str = "test";
 /// The process of the enrolled workspace [`OWNER`] on a fresh app data dir with the port map
 /// in it, removed again on drop.
 struct TempPorts {
-    dir: std::path::PathBuf,
+    dir: crate::test_dir::RemovedDir,
     registry: PortRegistry,
     ctx: AppContext,
 }
@@ -1177,12 +1177,6 @@ impl TempPorts {
         let registry = PortRegistry::new(&dir);
         let ctx = enrolled(&dir, crate::workspace::Workspace::for_test(OWNER)).0;
         Self { dir, registry, ctx }
-    }
-}
-
-impl Drop for TempPorts {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -2491,7 +2485,7 @@ async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local(
         Some(crate::workspace::Held::without_lock(
             crate::workspace::Workspace::for_test(OWNER),
         )),
-        roaming.clone(),
+        roaming.to_path_buf(),
         roaming.join("local"),
         Arc::new(MemoryKeyring::default()),
     );

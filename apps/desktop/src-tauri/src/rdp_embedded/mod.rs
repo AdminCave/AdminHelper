@@ -1493,7 +1493,9 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn h264_off_loads_nothing_and_touches_nothing() {
-        let base = std::env::temp_dir().join(format!("ah-h264-off-{}", std::process::id()));
+        let base = crate::test_dir::RemovedDir(
+            std::env::temp_dir().join(format!("ah-h264-off-{}", std::process::id())),
+        );
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
         let library = h264_for(false, &base, openh264::mark(&base)).await;
