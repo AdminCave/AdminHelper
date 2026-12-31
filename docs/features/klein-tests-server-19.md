@@ -2,8 +2,8 @@
 
 ## Problem (R-2685)
 `apps/server/tests/test_users.py` vergleicht die Antwort von POST/PUT/GET `/api/users` wörtlich mit dem, was
-`_user_response` aus einem neu geladenen Objekt baut. Weder die Abfrage beim Anlegen noch die Relation
-`User.servers` hat ein `ORDER BY`; die Reihenfolge in `server_ids` ist damit zufällig. Im CI-Lauf 53003493241
+`_user_response` aus einem neu geladenen Objekt baut. Das Anlegen sortiert nach `Server.id`, die Relation
+`User.servers` und die Abfrage beim Aendern haben kein `ORDER BY`; die Reihenfolge in `server_ids` ist damit zufällig. Im CI-Lauf 53003493241
 (`main` bei e75cc858d) kam sie zweimal vertauscht zurück.
 
 ## Ziel und Nicht-Ziele
