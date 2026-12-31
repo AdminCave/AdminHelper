@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/klein-nachlese-48/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: keine (im Fragment aus T1)
 
-### T3 — R-2681: Fenster-Test leitet jeden terminal_/sftp_-Befehl ab  [ ]
+### T3 — R-2681: Fenster-Test leitet jeden terminal_/sftp_-Befehl ab  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands/tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- commands::) @0ba1f5fb6 2026-12-31T16:47:57+01:00
+Review: approve (.ah-out/review/klein-nachlese-48/T3.verdict.json)
 Änderung: Die Ableitung erfasst auch `tauri::WebviewWindow` und Befehle ohne Fenster-Parameter; letztere stehen
 ausdrücklich in einer Liste. Der Kommentar zu `terminal_close_all` sagt nur, was gilt.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- commands::
