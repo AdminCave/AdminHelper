@@ -31,8 +31,8 @@ fn the_rdp_file_is_utf16le_with_a_byte_order_mark() {
 // R-2049: the name came from the clock alone and `fs::write` wrote through whatever lay there.
 #[test]
 fn each_rdp_file_gets_a_new_random_name() {
-    let dir = std::env::temp_dir().join(format!("ah-rdp-create-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-rdp-create-").unwrap();
+    let _guard = RemoveDir(dir.clone());
     let first = create_rdp_file(&dir, b"one").unwrap();
     let second = create_rdp_file(&dir, b"two").unwrap();
     assert_ne!(first, second);
@@ -47,7 +47,6 @@ fn each_rdp_file_gets_a_new_random_name() {
     }
     assert_eq!(std::fs::read(&first).unwrap(), b"one");
     assert_eq!(std::fs::read(&second).unwrap(), b"two");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -334,8 +333,33 @@ fn an_end_soon_after_the_connect_is_one_refused_login() {
     assert_eq!(exit_error(false, u64::MAX), Some(RDP_CONNECT_FAILED));
 }
 
+/// Removes its directory when dropped.
+struct RemoveDir(std::path::PathBuf);
+
+impl Drop for RemoveDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The stub and its directory, which goes with it, also after a red test.
+pub(super) struct Stub(std::path::PathBuf);
+
+impl std::ops::Deref for Stub {
+    type Target = std::path::Path;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for Stub {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
+    }
+}
+
 /// A stub `rdp_binary` in a directory of its own: `body` is its shell script.
-pub(super) fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
+pub(super) fn stub_rdp_binary(case: &str, body: &str) -> Stub {
     let dir = std::env::temp_dir().join(format!(
         "adminhelper-rdp-stub-{}-{case}",
         std::process::id()
@@ -344,7 +368,7 @@ pub(super) fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("xfreerdp");
     crate::test_script::write_script(&path, &format!("#!/bin/sh\n{body}\n"));
-    path
+    Stub(path)
 }
 
 #[test]
@@ -374,7 +398,6 @@ fn a_client_that_does_not_answer_is_ended_and_counts_as_unreadable() {
             .unwrap()
             .success();
         assert!(!alive, "{case}: {pid} still runs");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }
 
@@ -387,7 +410,6 @@ fn a_client_that_answers_is_read_to_the_end() {
     );
     assert_eq!(freerdp_major(&stub, NO_TIMEOUT).unwrap(), 2);
     assert!(freerdp_build_config(&stub, NO_TIMEOUT).contains("WITH_GFX_H264=OFF"));
-    std::fs::remove_dir_all(stub.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -427,7 +449,6 @@ fn check_rdp_auth_gives_up_at_its_deadline_and_reaps_the_child() {
         .unwrap()
         .success();
     assert!(!alive, "xfreerdp {pid} still runs after the deadline");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -449,7 +470,6 @@ fn check_rdp_auth_starts_no_xfreerdp_once_the_deadline_is_past() {
     );
     let dir = stub.parent().unwrap();
     assert!(!dir.join("ran").exists(), "xfreerdp ran after the deadline");
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -466,7 +486,6 @@ fn check_rdp_auth_passes_an_xfreerdp_that_ends_in_time() {
         std::time::Duration::from_secs(10),
     );
     assert!(result.is_ok(), "{result:?}");
-    let _ = std::fs::remove_dir_all(stub.parent().unwrap());
 }
 
 #[test]
@@ -495,5 +514,4 @@ fn check_rdp_auth_pins_too_and_names_a_changed_certificate() {
     let args = std::fs::read_to_string(dir.join("args")).unwrap();
     assert!(args.lines().any(|a| a == "/cert:tofu"), "{args}");
     assert!(!args.contains("/cert:ignore"), "{args}");
-    let _ = std::fs::remove_dir_all(dir);
 }

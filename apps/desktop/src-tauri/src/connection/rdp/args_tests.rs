@@ -520,7 +520,6 @@ fn run_auth_probe(trust_cert: bool, username: &str, domain: &str) -> (String, St
     let dir = stub.parent().unwrap().to_path_buf();
     let args = std::fs::read_to_string(dir.join("args")).unwrap();
     let stdin = std::fs::read_to_string(dir.join("stdin")).unwrap();
-    let _ = std::fs::remove_dir_all(dir);
     (args, stdin)
 }
 

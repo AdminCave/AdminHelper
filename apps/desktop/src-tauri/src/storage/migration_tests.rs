@@ -5,10 +5,10 @@
 use super::{migrate_between, read_json_or_default};
 use crate::models::SyncMode;
 
-fn scratch(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ah-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+use super::tests::TempDir;
+
+fn scratch(tag: &str) -> TempDir {
+    TempDir::new(tag)
 }
 
 #[test]
@@ -28,7 +28,6 @@ fn migration_never_overwrites_an_existing_local_store() {
         std::fs::read_to_string(&local).unwrap(),
         r#"[{"id":"keep"}]"#
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -46,7 +45,6 @@ fn migration_copies_legacy_when_local_absent() {
         std::fs::read_to_string(&local).unwrap(),
         r#"[{"id":"old"}]"#
     );
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -61,7 +59,6 @@ fn migration_skipped_when_not_local_mode() {
     migrate_between(&legacy, &local, &SyncMode::Server).unwrap();
 
     assert!(!local.exists(), "non-Local mode must not migrate");
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -75,7 +72,6 @@ fn migration_skipped_without_legacy_source() {
     migrate_between(&legacy, &local, &SyncMode::Local).unwrap();
 
     assert!(!local.exists(), "no legacy source -> nothing to migrate");
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -97,6 +93,4 @@ fn read_json_or_default_handles_missing_valid_and_corrupt() {
     std::fs::write(&corrupt_path, "{not json").unwrap();
     let corrupt: Result<Vec<i32>, _> = read_json_or_default(&corrupt_path);
     assert!(corrupt.is_err(), "corrupt JSON must be an error");
-
-    std::fs::remove_dir_all(&dir).ok();
 }

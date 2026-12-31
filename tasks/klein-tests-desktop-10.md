@@ -47,8 +47,10 @@ Review: approve (.ah-out/review/klein-tests-desktop-10/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: DEVELOPMENT.md
 
-### T6 — R-2412: Testverzeichnisse aufräumen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp/tests.rs, apps/desktop/src-tauri/src/connection/rdp/rdp_file_tests.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/storage/export_csv_tests.rs
+### T6 — R-2412: Testverzeichnisse aufräumen  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp/tests.rs, apps/desktop/src-tauri/src/connection/rdp/rdp_file_tests.rs, apps/desktop/src-tauri/src/connection/rdp/windows.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/storage/tests.rs, apps/desktop/src-tauri/src/storage/export_csv_tests.rs, apps/desktop/src-tauri/src/storage/migration_tests.rs, apps/desktop/src-tauri/src/connection/rdp/args_tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @cb8fbfdba 2026-12-31T13:48:55+01:00
+Review: approve (.ah-out/review/klein-tests-desktop-10/T6.verdict.json)
 Änderung: Verzeichnisse, die nur im Erfolgsfall oder gar nicht gelöscht werden, bekommen einen Drop-Aufräumer; write_rdp_file bekommt für den Test ein Zielverzeichnis, damit er nicht im echten Temp fegt.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests und ein interner Parameter)

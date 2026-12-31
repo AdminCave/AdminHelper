@@ -132,8 +132,8 @@ fn standard() -> AppContext {
 
 #[test]
 fn foreign_port_check_reads_the_port_map_as_the_workspace_of_this_process() {
-    let dir = std::env::temp_dir().join(format!("ah-commands-foreign-port-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = Scratch::new("foreign-port");
+    let dir = scratch.0.clone();
     PortRegistry::new(&dir).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
 
     // The launcher has no workspace and so opens nothing.
@@ -155,14 +155,12 @@ fn foreign_port_check_reads_the_port_map_as_the_workspace_of_this_process() {
         let ctx = &AppContext::of(&dir, "w-0000000b");
         assert!(reject_foreign_port(ctx, &loopback(23005), &[]).is_ok());
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn foreign_port_check_refuses_this_machine_while_the_port_map_does_not_parse() {
-    let dir = std::env::temp_dir().join(format!("ah-commands-broken-map-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let scratch = Scratch::new("broken-map");
+    let dir = scratch.0.clone();
     let map = dir.join("port-registry.json");
     std::fs::write(&map, b"{\"entries\": [").unwrap();
     let ctx = &AppContext::of(&dir, "w-0000000a");
@@ -187,13 +185,12 @@ fn foreign_port_check_refuses_this_machine_while_the_port_map_does_not_parse() {
         .assign("w-0000000b", &[("db-visitor".to_string(), 23005)], false)
         .unwrap();
     assert!(reject_foreign_port(ctx, &loopback(23006), &[]).is_ok());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn ansible_targets_to_a_foreign_tunnel_port_are_refused() {
-    let dir = std::env::temp_dir().join(format!("ah-commands-ansible-port-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = Scratch::new("ansible-port");
+    let dir = scratch.0.clone();
     PortRegistry::new(&dir).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
     let target = |connection: Option<Connection>| AnsibleTarget {
         hostname: "db01".to_string(),
@@ -217,7 +214,6 @@ fn ansible_targets_to_a_foreign_tunnel_port_are_refused() {
         assert!(reject_foreign_targets(ctx, &[target(Some(loopback(23006)))], &[]).is_ok());
         assert!(reject_foreign_targets(ctx, &[target(None)], &[]).is_ok());
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ── Workspaces: which process a command runs in ──
