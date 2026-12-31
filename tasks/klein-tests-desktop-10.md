@@ -15,8 +15,10 @@ Doku: keine (nur Tests)
 Beweis: kern-desktop-9 T6 verify 2026-12-09, rdp-Test rot bei Last 13,6 (os error NotFound auf der pid-Datei)
 Dedup-Key: bug:desktop:apps/desktop/src-tauri/src/connection/rdp.rs:check_rdp_auth_gives_up_at_its_deadline_and_reaps_the_child
 
-### T2 — R-2414: Platzhalter-Adressen nach RFC 5737  [ ]
+### T2 — R-2414: Platzhalter-Adressen nach RFC 5737  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/connection/rdp_logic.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @86a22502f 2026-12-31T13:25:39+01:00
+Review: approve (.ah-out/review/klein-tests-desktop-10/T2.verdict.json)
 Änderung: 192.168.x in Testdaten durch 192.0.2.x ersetzen; der Fall „private LAN IP“ bleibt.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
