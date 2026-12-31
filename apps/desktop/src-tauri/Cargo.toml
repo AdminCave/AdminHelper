@@ -174,7 +174,7 @@ tauri-plugin-single-instance = "2"
 # Real-handshake TOFU test: an in-process TLS server presenting a controlled
 # certificate, so we can prove reqwest actually invokes the pinning verifier and
 # rejects a cert change end to end. Both are already in the lockfile (cached).
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "time", "test-util"] }
 # default-features=false keeps aws-lc-rs (and its cmake/C build) out of the test
 # tree, so tests use the same ring provider as the shipped binary.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }

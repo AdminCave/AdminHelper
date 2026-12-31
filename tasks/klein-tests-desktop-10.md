@@ -23,8 +23,10 @@ Review: approve (.ah-out/review/klein-tests-desktop-10/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
 
-### T3 — R-2346: Test des Lese-Timeouts  [ ]
+### T3 — R-2346: Test des Lese-Timeouts  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/Cargo.toml
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @942eb9823 2026-12-31T13:32:35+01:00
+Review: approve (.ah-out/review/klein-tests-desktop-10/T3.verdict.json)
 Änderung: Ein Server, der annimmt und nie antwortet, mit pausierter tokio-Uhr (dev-Feature test-util): der Client aus with_timeouts endet mit is_timeout nach READ_TIMEOUT.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
