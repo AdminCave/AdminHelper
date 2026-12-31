@@ -5,8 +5,10 @@ Heavy: none — Tests, Kommentare und Doku, kein Stack-, Gateway-, PKI- oder Ins
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2669: genau ein thread_local in credman.rs  [ ]
+### T1 — R-2669: genau ein thread_local in credman.rs  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/context.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- context) @da386edb3 2026-12-31T15:29:24+01:00
+Review: approve (.ah-out/review/klein-nachlese-52/T1.verdict.json)
 Änderung: Der Quelltext-Test prüft zusätzlich, dass `credman.rs` genau ein `thread_local!` enthält; Gegenprobe mit
 einem zweiten (rot).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- context
