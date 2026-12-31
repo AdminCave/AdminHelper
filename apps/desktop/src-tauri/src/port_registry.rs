@@ -344,7 +344,7 @@ mod tests {
     use std::cell::RefCell;
     use std::fs;
     use std::net::{Ipv4Addr, TcpListener};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::Duration;
 
     use super::{
@@ -353,11 +353,11 @@ mod tests {
     };
 
     /// A fresh directory for one test case under the system temp dir.
-    fn scratch_dir(case: &str) -> PathBuf {
+    fn scratch_dir(case: &str) -> crate::test_dir::RemovedDir {
         let dir =
             std::env::temp_dir().join(format!("ah-port-registry-{case}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        dir
+        crate::test_dir::RemovedDir(dir)
     }
 
     /// Distinct ports nothing listens on right now, from the OS rather than fixed numbers. Bound
@@ -756,8 +756,12 @@ mod tests {
         let other = PortRegistry::new(&dir);
         let port = free_port();
 
-        let assigning =
-            std::thread::spawn(move || other.assign(DEFAULT_OWNER, &[visitor("ssh", port)], false));
+        let (started_tx, started) = std::sync::mpsc::channel();
+        let assigning = std::thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            other.assign(DEFAULT_OWNER, &[visitor("ssh", port)], false)
+        });
+        started.recv_timeout(Duration::from_secs(30)).unwrap();
         std::thread::sleep(Duration::from_millis(200));
         assert!(!assigning.is_finished(), "assign ran past the held lock");
         assert!(!dir.join(REGISTRY_FILE).exists());
@@ -1128,13 +1132,21 @@ mod tests {
             |registry| registry.retain_owners(&["mine"]),
         ];
 
+        let (started_tx, started) = std::sync::mpsc::channel();
         let calling: Vec<_> = calls
             .into_iter()
             .map(|call| {
                 let registry = PortRegistry::new(&dir);
-                std::thread::spawn(move || call(&registry))
+                let started_tx = started_tx.clone();
+                std::thread::spawn(move || {
+                    started_tx.send(()).unwrap();
+                    call(&registry)
+                })
             })
             .collect();
+        for _ in &calling {
+            started.recv_timeout(Duration::from_secs(30)).unwrap();
+        }
         std::thread::sleep(Duration::from_millis(200));
         assert!(
             calling.iter().all(|call| !call.is_finished()),

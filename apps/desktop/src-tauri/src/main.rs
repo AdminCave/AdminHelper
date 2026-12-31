@@ -39,6 +39,8 @@ mod sftp;
 mod storage;
 mod sync;
 mod terminal;
+#[cfg(test)]
+mod test_dir;
 #[cfg(all(test, unix))]
 mod test_script;
 #[cfg(test)]

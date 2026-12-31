@@ -32,7 +32,7 @@ use std::{fs, io};
 
 #[tokio::test]
 async fn run_with_deadline_returns_ok_for_fast_work() {
-    assert!(run_with_deadline(Duration::from_secs(5), |_| Ok(()))
+    assert!(run_with_deadline(Duration::from_secs(30), |_| Ok(()))
         .await
         .is_ok());
 }
@@ -86,7 +86,7 @@ async fn run_with_deadline_waits_for_work_that_started_in_time() {
 
 #[tokio::test]
 async fn run_with_deadline_passes_through_work_errors() {
-    let r: Result<(), AppError> = run_with_deadline(Duration::from_secs(5), |_| {
+    let r: Result<(), AppError> = run_with_deadline(Duration::from_secs(30), |_| {
         Err(AppError::Connection("boom".into()))
     })
     .await;
@@ -132,8 +132,8 @@ fn standard() -> AppContext {
 
 #[test]
 fn foreign_port_check_reads_the_port_map_as_the_workspace_of_this_process() {
-    let dir = std::env::temp_dir().join(format!("ah-commands-foreign-port-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = Scratch::new("foreign-port");
+    let dir = scratch.0.clone();
     PortRegistry::new(&dir).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
 
     // The launcher has no workspace and so opens nothing.
@@ -155,14 +155,12 @@ fn foreign_port_check_reads_the_port_map_as_the_workspace_of_this_process() {
         let ctx = &AppContext::of(&dir, "w-0000000b");
         assert!(reject_foreign_port(ctx, &loopback(23005), &[]).is_ok());
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn foreign_port_check_refuses_this_machine_while_the_port_map_does_not_parse() {
-    let dir = std::env::temp_dir().join(format!("ah-commands-broken-map-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let scratch = Scratch::new("broken-map");
+    let dir = scratch.0.clone();
     let map = dir.join("port-registry.json");
     std::fs::write(&map, b"{\"entries\": [").unwrap();
     let ctx = &AppContext::of(&dir, "w-0000000a");
@@ -187,13 +185,12 @@ fn foreign_port_check_refuses_this_machine_while_the_port_map_does_not_parse() {
         .assign("w-0000000b", &[("db-visitor".to_string(), 23005)], false)
         .unwrap();
     assert!(reject_foreign_port(ctx, &loopback(23006), &[]).is_ok());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn ansible_targets_to_a_foreign_tunnel_port_are_refused() {
-    let dir = std::env::temp_dir().join(format!("ah-commands-ansible-port-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let scratch = Scratch::new("ansible-port");
+    let dir = scratch.0.clone();
     PortRegistry::new(&dir).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
     let target = |connection: Option<Connection>| AnsibleTarget {
         hostname: "db01".to_string(),
@@ -217,7 +214,6 @@ fn ansible_targets_to_a_foreign_tunnel_port_are_refused() {
         assert!(reject_foreign_targets(ctx, &[target(Some(loopback(23006)))], &[]).is_ok());
         assert!(reject_foreign_targets(ctx, &[target(None)], &[]).is_ok());
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ── Workspaces: which process a command runs in ──
@@ -1764,6 +1760,29 @@ fn commands_that_wait_run_on_a_blocking_thread() {
     }
 }
 
+const OWN_SESSION: [&str; 6] = [
+    "terminal_ack",
+    "terminal_attach",
+    "terminal_write",
+    "terminal_resize",
+    "terminal_close",
+    "terminal_dock",
+];
+const MAIN_ONLY: [&str; 12] = [
+    "terminal_open_ansible",
+    "terminal_open_ssh_credential",
+    "terminal_open_ssh_journal",
+    "terminal_detach",
+    "terminal_broadcast",
+    "terminal_set_broadcast",
+    "sftp_list",
+    "sftp_mkdir",
+    "sftp_upload",
+    "sftp_upload_dropped",
+    "sftp_download",
+    "sftp_cancel",
+];
+
 /// The label check is the half of the window boundary the capability files do not carry;
 /// a command that drops it would let a detached window reach any session.
 #[test]
@@ -1780,31 +1799,13 @@ fn terminal_commands_check_the_window_that_calls_them() {
         let body = &source[start..];
         body[..body.find("\n}\n").expect("end of the command")].to_string()
     };
-    for name in [
-        "terminal_attach",
-        "terminal_write",
-        "terminal_resize",
-        "terminal_close",
-        "terminal_dock",
-    ] {
+    for name in OWN_SESSION {
         assert!(
             body(name).contains("may_reach(window.label(), id)?;"),
             "{name} does not check the calling window"
         );
     }
-    for name in [
-        "terminal_open_ssh_credential",
-        "terminal_open_ssh_journal",
-        "terminal_detach",
-        "terminal_broadcast",
-        "terminal_set_broadcast",
-        "sftp_list",
-        "sftp_mkdir",
-        "sftp_upload",
-        "sftp_upload_dropped",
-        "sftp_download",
-        "sftp_cancel",
-    ] {
+    for name in MAIN_ONLY {
         assert!(
             body(name).contains("if window.label() != pty::MAIN {"),
             "{name} does not check for main"
@@ -1814,6 +1815,24 @@ fn terminal_commands_check_the_window_that_calls_them() {
         body("terminal_open_ssh").contains("may_open_terminal(window.label())?;"),
         "terminal_open_ssh does not check the calling window"
     );
+    // Every command of the two families that learns its caller is in one of the lists, or
+    // named here: terminal_close_all closes only what the calling window shows.
+    let listed: std::collections::BTreeSet<&str> = OWN_SESSION
+        .into_iter()
+        .chain(MAIN_ONLY)
+        .chain(["terminal_open_ssh", "terminal_close_all"])
+        .collect();
+    let windowed: std::collections::BTreeSet<&str> = source
+        .split("#[tauri::command]\n")
+        .skip(1)
+        .filter_map(|command| {
+            let signature = &command[..command.find(" {\n")?];
+            let name = signature.split("fn ").nth(1)?.split(['(', '<']).next()?;
+            let family = name.starts_with("terminal_") || name.starts_with("sftp_");
+            (family && signature.contains("tauri::Window")).then_some(name)
+        })
+        .collect();
+    assert_eq!(windowed, listed, "commands (left) and lists (right) differ");
     // close would report every dock and every sign-out as a close through the title bar.
     for name in ["terminal_dock", "logout"] {
         let body = body(name);

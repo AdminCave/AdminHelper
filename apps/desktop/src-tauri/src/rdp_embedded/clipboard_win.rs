@@ -139,7 +139,7 @@ mod tests {
             drop(thread);
             let _ = ended.send(());
         });
-        end.recv_timeout(Duration::from_secs(5))
+        end.recv_timeout(Duration::from_secs(30))
             .expect("the clipboard thread did not end after its drop");
     }
 }

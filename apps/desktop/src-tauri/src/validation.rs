@@ -642,7 +642,7 @@ mod tests {
     #[test]
     fn validate_host_accepts_plain_hostname() {
         assert!(validate_host("host.example.com").is_ok());
-        assert!(validate_host("192.168.0.1").is_ok());
+        assert!(validate_host("192.0.2.1").is_ok());
     }
 
     #[test]

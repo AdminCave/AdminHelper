@@ -1272,17 +1272,29 @@ fn the_prefs_are_read_and_written_under_their_lock() {
 
     // The launcher has the prefs without a workspace.
     let ctx = launcher(&base);
+    let (started_tx, started) = std::sync::mpsc::channel();
     let reading = {
         let ctx = ctx.clone();
-        thread::spawn(move || load_settings_in(&ctx, None).map(|_| ()))
+        let started_tx = started_tx.clone();
+        thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            load_settings_in(&ctx, None).map(|_| ())
+        })
     };
     let saving = {
         let changed = Settings {
             language: Some("en".to_string()),
             ..Settings::default()
         };
-        thread::spawn(move || save_settings_in(&ctx, &SeenPrefs::new(), &changed))
+        thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            save_settings_in(&ctx, &SeenPrefs::new(), &changed)
+        })
     };
+    // Both run before the pause: a pause alone proves nothing about a thread not yet started.
+    for _ in 0..2 {
+        started.recv_timeout(Duration::from_secs(30)).unwrap();
+    }
     thread::sleep(Duration::from_millis(200));
     assert!(!reading.is_finished(), "read past the held lock");
     assert!(!saving.is_finished(), "wrote past the held lock");

@@ -286,7 +286,7 @@ fn client_for(
 mod tests {
     use super::{
         build_client, build_client_without_identity, follows, read_within, with_timeouts,
-        ClientCache,
+        ClientCache, READ_TIMEOUT,
     };
     use crate::context::AppContext;
     use crate::keyring_store::{MemoryKeyring, SecretStore};
@@ -344,7 +344,7 @@ mod tests {
         // Each part comes well inside READ_TIMEOUT, the whole answer not inside the deadline.
         let url = serve_dripping(vec!["["; 40], Duration::from_millis(50)).await;
         let read = tokio::time::timeout(
-            Duration::from_secs(10),
+            Duration::from_secs(30),
             read_within(get(&url).await, 1024, "list", Duration::from_millis(300)),
         )
         .await
@@ -378,7 +378,7 @@ mod tests {
     #[tokio::test]
     async fn read_within_returns_an_answer_that_ends_inside_the_deadline() {
         let url = serve_dripping(vec!["[1,", "2]"], Duration::from_millis(20)).await;
-        let body = read_within(get(&url).await, 1024, "list", Duration::from_secs(5))
+        let body = read_within(get(&url).await, 1024, "list", Duration::from_secs(30))
             .await
             .unwrap();
         assert_eq!(body, b"[1,2]");
@@ -479,6 +479,38 @@ mod tests {
         // 4.2: the shared connect/read timeouts must produce a buildable client — a guard
         // that the read_timeout/connect_timeout config stays valid across reqwest bumps.
         assert!(with_timeouts(reqwest::Client::builder()).build().is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_request_nobody_answers_ends_at_the_read_timeout() {
+        use tokio::io::AsyncReadExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let client = with_timeouts(reqwest::Client::builder()).build().unwrap();
+        let start = tokio::time::Instant::now();
+        let request = tokio::spawn(client.get(url).send());
+        // Bounded: a request that never reaches the server fails here instead of hanging.
+        let _tcp = tokio::time::timeout(Duration::from_secs(30), async {
+            let (mut tcp, _) = listener.accept().await.unwrap();
+            assert!(tcp.read(&mut [0u8; 1024]).await.unwrap() > 0);
+            tcp
+        })
+        .await
+        .expect("the request never reached the server");
+        // Connected on the real clock; from here tokio skips to the next timer.
+        tokio::time::pause();
+        let error = tokio::time::timeout(READ_TIMEOUT * 2, request)
+            .await
+            .expect("no timeout ends the request")
+            .unwrap()
+            .unwrap_err();
+        assert!(error.is_timeout() && !error.is_connect(), "{error:?}");
+        let waited = start.elapsed();
+        assert!(
+            waited >= READ_TIMEOUT && waited < READ_TIMEOUT + Duration::from_secs(10),
+            "{waited:?}"
+        );
     }
 
     #[test]

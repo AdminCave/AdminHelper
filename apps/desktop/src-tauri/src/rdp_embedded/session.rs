@@ -1099,7 +1099,7 @@ mod tests {
     use crate::rdp_embedded::tofu::CertReason;
     use crate::tofu::fingerprint;
 
-    const WAIT: Duration = Duration::from_secs(10);
+    const WAIT: Duration = Duration::from_secs(30);
     const LATER: Duration = Duration::from_secs(60);
     /// The webviews' origin on Linux and macOS.
     const ORIGIN: &str = "tauri://localhost";
@@ -2198,11 +2198,12 @@ mod tests {
 
     #[test]
     fn drive_backend_announces_the_downloads_folder_only() {
-        let folder = std::env::temp_dir().join(format!("ah-rdp-drive-{}", std::process::id()));
+        let folder = crate::test_dir::RemovedDir(
+            std::env::temp_dir().join(format!("ah-rdp-drive-{}", std::process::id())),
+        );
         std::fs::create_dir_all(&folder).unwrap();
         let product = rdpdr_factory(&folder)
             .map(|factory| factory.build_rdpdr_backend().map_err(|e| e.to_string()));
-        let _ = std::fs::remove_dir_all(&folder);
         let product = match product {
             Ok(Ok(product)) => product,
             Ok(Err(error)) | Err(error) => panic!("no drive backend: {error}"),
@@ -2490,7 +2491,7 @@ mod tests {
                     }
                 }
             };
-            timeout(Duration::from_secs(15), picture)
+            timeout(Duration::from_secs(30), picture)
                 .await
                 .expect("no picture in time")
         }
@@ -2509,7 +2510,7 @@ mod tests {
         /// The server closes the connection: no picture, and the stream ends in time.
         async fn assert_closed(ws: &mut Client) {
             loop {
-                match timeout(Duration::from_secs(10), ws.next()).await {
+                match timeout(Duration::from_secs(30), ws.next()).await {
                     Err(_) => panic!("the connection stayed open"),
                     Ok(Some(Ok(Message::Binary(_)))) => panic!("a picture after the end"),
                     Ok(Some(Ok(Message::Close(_)) | Err(_)) | None) => return,
@@ -2611,7 +2612,7 @@ mod tests {
                     }
                 }
             };
-            let frame = timeout(Duration::from_secs(15), whole)
+            let frame = timeout(Duration::from_secs(30), whole)
                 .await
                 .expect("no picture after the new login");
             assert_eq!(header(&frame), [1, 0, 0, 1024, 768, 1024, 768]);

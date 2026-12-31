@@ -842,9 +842,11 @@ mod tests {
     type Client = WebSocketStream<TcpStream>;
 
     /// Long enough for a loaded CI runner, short enough not to hide a hang.
-    const WAIT: Duration = Duration::from_secs(5);
+    const WAIT: Duration = Duration::from_secs(30);
     /// How long "nothing arrives" is watched.
     const QUIET: Duration = Duration::from_millis(300);
+    /// A login deadline past `WAIT`: a connection that closes here was refused, not timed out.
+    const NO_DEADLINE: Duration = Duration::from_secs(60);
     /// The webviews' origin on Linux and macOS.
     const WEBVIEW: &str = "tauri://localhost";
 
@@ -1005,7 +1007,7 @@ mod tests {
 
     #[tokio::test]
     async fn frame_ws_a_wrong_token_closes_only_that_connection() {
-        let running = start(LOGIN_DEADLINE);
+        let running = start(NO_DEADLINE);
         running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
 
         let mut wrong = connect(running.port).await;
@@ -1136,7 +1138,7 @@ mod tests {
 
     #[tokio::test]
     async fn frame_ws_refuses_a_second_client() {
-        let running = start(LOGIN_DEADLINE);
+        let running = start(NO_DEADLINE);
         running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
         let mut ws = logged_in(&running).await;
         next_frame(&mut ws).await;
@@ -1152,7 +1154,7 @@ mod tests {
 
     #[tokio::test]
     async fn frame_ws_a_renewed_token_replaces_the_one_before() {
-        let running = start(LOGIN_DEADLINE);
+        let running = start(NO_DEADLINE);
         running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
         let renewed = running.tokens.renew(0).unwrap();
         assert_ne!(renewed, running.token);

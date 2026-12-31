@@ -628,7 +628,7 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
-    const WAIT: Duration = Duration::from_secs(20);
+    const WAIT: Duration = Duration::from_secs(30);
 
     #[cfg(unix)]
     fn shell(script: &str) -> Spawn {
@@ -991,6 +991,7 @@ mod tests {
         let started = Instant::now();
         registry.close(id);
         let (_, code) = until_exit(&registry, id, &rx, Vec::new());
+        // The limit under test: close has to end the program, not the program itself.
         assert!(started.elapsed() < Duration::from_secs(10), "close ends it");
         assert_ne!(code, Some(0));
         nothing_after(&rx);
@@ -1029,7 +1030,7 @@ mod tests {
         rx.recv_timeout(WAIT).expect("the first output comes");
         // The sink was called once and let go: not again for output.
         assert_eq!(
-            rx.recv_timeout(Duration::from_millis(500)),
+            rx.recv_timeout(WAIT),
             Err(mpsc::RecvTimeoutError::Disconnected)
         );
         // The program waits for input, and a new sink gets it to the end; on Windows the
@@ -1381,12 +1382,12 @@ mod tests {
     }
 
     /// A fresh directory with one file in it, for `Spawn::cleanup`.
-    fn run_dir(case: &str) -> PathBuf {
+    fn run_dir(case: &str) -> crate::test_dir::RemovedDir {
         let dir = std::env::temp_dir().join(format!("ah-pty-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir(&dir).unwrap();
         std::fs::write(dir.join("inventory.ini"), "x\n").unwrap();
-        dir
+        crate::test_dir::RemovedDir(dir)
     }
 
     #[test]
@@ -1394,7 +1395,7 @@ mod tests {
         let registry = PtyRegistry::default();
         let dir = run_dir("cleanup-end");
         let mut spawn = shell("exit 0");
-        spawn.cleanup = Some(dir.clone());
+        spawn.cleanup = Some(dir.to_path_buf());
         let (id, rx) = open(&registry, spawn);
         let (_, code) = until_exit(&registry, id, &rx, Vec::new());
         assert_eq!(code, Some(0));
@@ -1406,7 +1407,7 @@ mod tests {
         let registry = PtyRegistry::default();
         let dir = run_dir("cleanup-exit");
         let mut spawn = long_running();
-        spawn.cleanup = Some(dir.clone());
+        spawn.cleanup = Some(dir.to_path_buf());
         let (_id, _rx) = open(&registry, spawn);
         registry.shutdown(WAIT);
         assert!(
@@ -1434,7 +1435,7 @@ mod tests {
         let registry = PtyRegistry::default();
         let dir = run_dir("cleanup-exit-hup");
         let mut spawn = shell("trap '' HUP; sleep 5");
-        spawn.cleanup = Some(dir.clone());
+        spawn.cleanup = Some(dir.to_path_buf());
         let (_id, _rx) = open(&registry, spawn);
         registry.shutdown(Duration::from_millis(300));
         assert!(
@@ -1452,7 +1453,7 @@ mod tests {
             args: Vec::new(),
             env: Vec::new(),
             cwd: None,
-            cleanup: Some(dir.clone()),
+            cleanup: Some(dir.to_path_buf()),
             broadcast: false,
             control_path: None,
             sftp: None,

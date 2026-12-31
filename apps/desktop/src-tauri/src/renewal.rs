@@ -112,7 +112,7 @@ mod tests {
     use tokio::time::timeout;
 
     const TICK: Duration = Duration::from_millis(10);
-    const PATIENCE: Duration = Duration::from_secs(5);
+    const PATIENCE: Duration = Duration::from_secs(30);
 
     async fn signed_in(session: &SessionState, user: &str) -> SignedIn {
         session

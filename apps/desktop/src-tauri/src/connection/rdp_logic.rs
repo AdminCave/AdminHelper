@@ -390,7 +390,7 @@ mod tests {
     #[test]
     fn parse_freerdp_error_ignores_benign_output() {
         assert_eq!(
-            classify("[INFO][com.freerdp.client.x11] - Connected to 192.168.1.10:3389"),
+            classify("[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389"),
             None
         );
         assert_eq!(
@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn buffer_has_connected_detects_connection_lines() {
         assert!(buffer_has_connected(
-            b"[INFO][com.freerdp.client.x11] - Connected to 192.168.1.10:3389"
+            b"[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389"
         ));
         assert!(buffer_has_connected(
             b"[INFO][com.freerdp.core] - Connection established"

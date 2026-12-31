@@ -151,9 +151,36 @@ pub fn write_rdp_file(
     rdp_performance_profile: RdpPerformanceProfile,
     own: Option<&RdpConnectionOptions>,
 ) -> Result<std::path::PathBuf, AppError> {
-    let dir = std::env::temp_dir();
+    write_rdp_file_in(
+        &std::env::temp_dir(),
+        host,
+        port,
+        username,
+        domain,
+        trust_cert,
+        rdp_window_mode,
+        rdp_custom_size,
+        rdp_performance_profile,
+        own,
+    )
+}
+
+/// [`write_rdp_file`] into `dir`, so that its test sweeps a directory of its own.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn write_rdp_file_in(
+    dir: &std::path::Path,
+    host: &str,
+    port: u16,
+    username: &str,
+    domain: &str,
+    trust_cert: bool,
+    rdp_window_mode: RdpWindowMode,
+    rdp_custom_size: Option<&str>,
+    rdp_performance_profile: RdpPerformanceProfile,
+    own: Option<&RdpConnectionOptions>,
+) -> Result<std::path::PathBuf, AppError> {
     // Reap any .rdp a previously killed session leaked before its cleanup ran (4.93).
-    sweep_stale_rdp_files(&dir);
+    sweep_stale_rdp_files(dir);
 
     let mut lines = Vec::new();
     lines.push(format!("full address:s:{host}:{port}"));
@@ -197,7 +224,7 @@ pub fn write_rdp_file(
     }
 
     let contents = lines.join("\r\n");
-    let path = create_rdp_file(&dir, &rdp_file_bytes(&contents))?;
+    let path = create_rdp_file(dir, &rdp_file_bytes(&contents))?;
 
     let cleanup_path = path.clone();
     std::thread::spawn(move || {

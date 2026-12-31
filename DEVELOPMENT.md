@@ -56,6 +56,13 @@ die `toolchain:`-Zeilen der Workflows in einem Commit (`docs/developer/cicd.html
 cargo install tauri-cli
 ```
 
+### Voraussetzungen der Desktop-Tests (`cargo test`)
+
+Unter Linux fahren einige Tests echte Programme und brauchen: den `sftp-server` von OpenSSH
+(Debian/Ubuntu: `sudo apt install -y openssh-sftp-server`), `ssh` und `ssh-keygen` (`openssh-client`),
+`bash` und einen Benutzer, der ausser seiner primaeren mindestens eine zweite Gruppe hat
+(`id -G`).
+
 ### Python venv (Server)
 
 ```bash

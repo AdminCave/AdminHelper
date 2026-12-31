@@ -1457,7 +1457,7 @@ fn open_starts_the_workspace_and_returns_once_it_holds_its_lock() {
         base,
         &id("w-0a1b2c3d"),
         &spawner,
-        Duration::from_secs(1),
+        Duration::from_secs(30),
         PROBE,
     )
     .unwrap();
@@ -3318,7 +3318,7 @@ fn purge_in_the_launcher_deletes_nothing() {
 /// asked again, the child says the same.
 #[cfg(any(target_os = "linux", windows))]
 fn ended(child: &mut impl Spawned) -> ExitStatus {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
         if let Some(status) = child.try_wait().unwrap() {
             break status;

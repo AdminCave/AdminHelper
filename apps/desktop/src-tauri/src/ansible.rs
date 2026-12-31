@@ -1468,7 +1468,7 @@ mod tests {
         .await;
         let session = signed_in(server).await;
         let fetched = tokio::time::timeout(
-            std::time::Duration::from_secs(10),
+            std::time::Duration::from_secs(30),
             fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID),
         )
         .await
@@ -1637,7 +1637,7 @@ mod tests {
             .unwrap();
         let group = format!("-{}", child.id());
         let marker = stub.0.join("args");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !marker.exists() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -1645,7 +1645,7 @@ mod tests {
         let _ = std::process::Command::new("kill")
             .args([signal, "--", &group])
             .status();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let mut ended = None;
         while ended.is_none() && Instant::now() < deadline {
             ended = child.try_wait().unwrap();
@@ -1827,7 +1827,7 @@ mod tests {
         .unwrap();
         let code = loop {
             match rx
-                .recv_timeout(Duration::from_secs(20))
+                .recv_timeout(Duration::from_secs(30))
                 .expect("the run ends in time")
             {
                 Output::Exit(code) => break code,

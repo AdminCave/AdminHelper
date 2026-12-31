@@ -6,8 +6,10 @@
 use super::write_browser_p12;
 use super::write_export_csv;
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("ah-export-csv-{name}-{}", std::process::id()))
+use super::tests::TempDir;
+
+fn scratch(name: &str) -> TempDir {
+    TempDir::absent(&format!("export-csv-{name}"))
 }
 
 #[test]
@@ -17,7 +19,6 @@ fn writes_the_csv_and_creates_the_parent() {
     let written = write_export_csv(&dest, "time,cpu\n1,2\n").unwrap();
     assert_eq!(written, dest.to_string_lossy());
     assert_eq!(std::fs::read_to_string(&dest).unwrap(), "time,cpu\n1,2\n");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[cfg(unix)]
@@ -38,7 +39,6 @@ fn the_p12_is_only_the_owners_also_where_it_replaces_a_file() {
         let mode = std::fs::metadata(dest).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "{}", dest.display());
     }
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]

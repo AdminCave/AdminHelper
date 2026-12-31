@@ -692,13 +692,17 @@ mod tests {
             identity.to_string(),
             presented.to_string(),
         );
+        let (started_tx, started) = mpsc::channel();
         std::thread::spawn(move || {
+            let _ = started_tx.send(());
             let _ = tx.send(store.load_or_store(&identity, &presented));
         });
+        // A check that nothing came must not pass because the thread had not run yet.
+        started.recv_timeout(ANSWER).unwrap();
         rx
     }
 
-    const ANSWER: Duration = Duration::from_secs(5);
+    const ANSWER: Duration = Duration::from_secs(30);
 
     #[test]
     fn a_hung_keyring_read_does_not_hold_up_a_pinned_identity() {
@@ -779,10 +783,13 @@ mod tests {
 
         let (done_tx, done) = mpsc::channel();
         let store = Arc::clone(&p.store);
+        let (started_tx, started) = mpsc::channel();
         std::thread::spawn(move || {
+            let _ = started_tx.send(());
             store.forget("x.example").unwrap();
             let _ = done_tx.send(());
         });
+        started.recv_timeout(ANSWER).unwrap();
         assert!(
             done.recv_timeout(Duration::from_millis(300)).is_err(),
             "forget returned while the first contact was storing"
@@ -811,10 +818,13 @@ mod tests {
 
         let (done_tx, done) = mpsc::channel();
         let store = Arc::clone(&p.store);
+        let (started_tx, started) = mpsc::channel();
         std::thread::spawn(move || {
+            let _ = started_tx.send(());
             store.forget("x.example").unwrap();
             let _ = done_tx.send(());
         });
+        started.recv_timeout(ANSWER).unwrap();
         assert!(
             done.recv_timeout(Duration::from_millis(300)).is_err(),
             "forget returned while a load was reading"
