@@ -1500,7 +1500,6 @@ mod tests {
         std::fs::create_dir_all(&base).unwrap();
         let library = h264_for(false, &base, openh264::mark(&base)).await;
         let left: Vec<_> = std::fs::read_dir(&base).unwrap().collect();
-        std::fs::remove_dir_all(&base).unwrap();
         assert_eq!(library, None);
         assert!(left.is_empty(), "off created {left:?}");
     }

@@ -364,7 +364,6 @@ mod tests {
             which_in("Cargo.toml", &path(&[here, &dir])),
             Some(dir.join("Cargo.toml"))
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -389,7 +388,6 @@ mod tests {
             program_path("Cargo.toml", Some(&path(&[here, &dir]))).expect("found"),
             dir.join("Cargo.toml").to_str().expect("UTF-8 path")
         );
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -678,6 +676,5 @@ mod tests {
                 "no console"
             );
         }
-        std::fs::remove_dir_all(&dir).expect("temp dir");
     }
 }

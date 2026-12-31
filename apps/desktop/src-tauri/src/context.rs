@@ -199,6 +199,16 @@ mod tests {
             .map(|(_, code)| code.matches(concat!("thread_", "local!")).count())
             .sum();
         assert_eq!(seams, 1, "a second state per thread");
+        // One invocation can hold several states: count those of the one left, too.
+        let states: usize = sources()
+            .iter()
+            .filter_map(|(_, code)| code.split_once(concat!("thread_", "local! {")))
+            .map(|(_, block)| {
+                let block = block.split_once("\n}").map_or(block, |(body, _)| body);
+                block.matches("static ").count()
+            })
+            .sum();
+        assert_eq!(states, 1, "a second state per thread");
     }
 
     #[test]
