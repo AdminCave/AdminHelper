@@ -5,7 +5,7 @@
 // Package diagnostics writes a REDACTED agent-side report for a bug report:
 // version, host/OS, the agent config (secret values masked) and the tail of the
 // rotating log file. Secrets are masked two ways — config keys that look secret
-// (API_KEY, *TOKEN, *SECRET) and generic token shapes (JWT, Bearer, ah_ keys).
+// (API_KEY, *TOKEN, *SECRET) and generic token shapes (JWT, Bearer, adminhelper_prov_ tokens).
 // The report is best-effort redacted; the operator should still skim it.
 package diagnostics
 
@@ -27,7 +27,7 @@ const logTailLines = 300
 var (
 	reJWT    = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*`)
 	reBearer = regexp.MustCompile(`(?i)bearer [A-Za-z0-9._-]{8,}`)
-	reAPIKey = regexp.MustCompile(`ah_[A-Za-z0-9_-]{8,}`)
+	reProv   = regexp.MustCompile(`adminhelper_prov_[A-Za-z0-9_-]{8,}`)
 )
 
 // writeReport is a seam: a write to a fresh temp file does not fail on demand.
@@ -121,7 +121,7 @@ func redactConfigLine(line string) string {
 func redactGeneric(s string) string {
 	s = reJWT.ReplaceAllString(s, "<redacted-jwt>")
 	s = reBearer.ReplaceAllString(s, "Bearer <redacted>")
-	s = reAPIKey.ReplaceAllString(s, "ah_<redacted>")
+	s = reProv.ReplaceAllString(s, "adminhelper_prov_<redacted>")
 	return s
 }
 

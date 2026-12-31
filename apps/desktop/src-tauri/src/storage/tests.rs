@@ -4,20 +4,23 @@
 
 use super::{connections_file_name, read_json_or_default, write_json_pretty};
 use crate::models::SyncMode;
+use crate::test_dir::RemovedDir;
 
 /// A directory of one test under the system temp dir, gone with the guard.
-pub(super) struct TempDir(std::path::PathBuf);
+pub(super) struct TempDir(RemovedDir);
 
 impl TempDir {
     pub(super) fn new(name: &str) -> Self {
         let dir = Self::absent(name);
-        std::fs::create_dir_all(&dir.0).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     /// A directory the test expects the code to create, or to leave absent.
     pub(super) fn absent(name: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("ah-{name}-{}", std::process::id())))
+        Self(RemovedDir(
+            std::env::temp_dir().join(format!("ah-{name}-{}", std::process::id())),
+        ))
     }
 }
 
@@ -31,12 +34,6 @@ impl std::ops::Deref for TempDir {
 impl AsRef<std::path::Path> for TempDir {
     fn as_ref(&self) -> &std::path::Path {
         &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

@@ -1460,7 +1460,6 @@ mod tests {
         };
         assert!(registry.open(spawn, 80, 24, "main", |_| true).is_err());
         assert!(dir.exists());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

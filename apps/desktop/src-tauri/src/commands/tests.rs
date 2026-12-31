@@ -1815,24 +1815,29 @@ fn terminal_commands_check_the_window_that_calls_them() {
         body("terminal_open_ssh").contains("may_open_terminal(window.label())?;"),
         "terminal_open_ssh does not check the calling window"
     );
-    // Every command of the two families that learns its caller is in one of the lists, or
-    // named here: terminal_close_all closes only what the calling window shows.
+    // Every command of the two families is in one of the lists, or named here:
+    // terminal_close_all ends what the calling window owns (from main the RDP sessions of
+    // every window too), terminal_broadcast_state only tells whether broadcast is on.
     let listed: std::collections::BTreeSet<&str> = OWN_SESSION
         .into_iter()
         .chain(MAIN_ONLY)
-        .chain(["terminal_open_ssh", "terminal_close_all"])
+        .chain([
+            "terminal_open_ssh",
+            "terminal_close_all",
+            "terminal_broadcast_state",
+        ])
         .collect();
-    let windowed: std::collections::BTreeSet<&str> = source
+    // With or without a window parameter: a command without one cannot check its caller.
+    let family: std::collections::BTreeSet<&str> = source
         .split("#[tauri::command]\n")
         .skip(1)
         .filter_map(|command| {
             let signature = &command[..command.find(" {\n")?];
             let name = signature.split("fn ").nth(1)?.split(['(', '<']).next()?;
-            let family = name.starts_with("terminal_") || name.starts_with("sftp_");
-            (family && signature.contains("tauri::Window")).then_some(name)
+            (name.starts_with("terminal_") || name.starts_with("sftp_")).then_some(name)
         })
         .collect();
-    assert_eq!(windowed, listed, "commands (left) and lists (right) differ");
+    assert_eq!(family, listed, "commands (left) and lists (right) differ");
     // close would report every dock and every sign-out as a close through the title bar.
     for name in ["terminal_dock", "logout"] {
         let body = body(name);

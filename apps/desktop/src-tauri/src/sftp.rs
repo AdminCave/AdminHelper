@@ -1603,7 +1603,6 @@ mod tests {
         let mixed = picks.put("main", vec![b.clone(), folder]);
         let err = picks.files("main", mixed.drop).unwrap_err();
         assert_eq!(err.to_string(), "cannot upload sub: it is not a file");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1684,7 +1683,6 @@ mod tests {
         file.flush().await.unwrap();
         drop(file);
         assert_eq!(std::fs::read(&part).unwrap(), b"new");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(unix)]
@@ -1706,7 +1704,6 @@ mod tests {
         assert_eq!(std::fs::read(&elsewhere).unwrap(), b"keep");
         assert!(!std::fs::symlink_metadata(&part).unwrap().is_symlink());
         assert_eq!(std::fs::read(&part).unwrap(), b"new");
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]
@@ -1719,7 +1716,6 @@ mod tests {
         std::fs::create_dir(&part).unwrap();
         assert!(create_part(&part).await.is_err());
         assert!(part.is_dir());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1742,8 +1738,9 @@ mod tests {
 
     #[tokio::test]
     async fn an_action_waits_until_the_session_has_signed_in() {
-        let dir =
-            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-wait-").unwrap();
+        let dir = crate::test_dir::RemovedDir(
+            crate::ansible::create_private_dir(&std::env::temp_dir(), "ah-sftp-wait-").unwrap(),
+        );
         let socket = dir.join("cm");
         let maker = {
             let socket = socket.clone();
@@ -1763,7 +1760,6 @@ mod tests {
         )
         .await;
         maker.await.unwrap();
-        std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(got.unwrap(), channel_over(&socket));
         assert!(asked > 1, "the first round found no socket and waited");
     }
