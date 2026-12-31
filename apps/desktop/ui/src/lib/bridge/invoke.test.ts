@@ -238,9 +238,12 @@ describe('bridge terminal', () => {
     expect(seen).toEqual([end]);
   });
 
-  it('sends typed bytes as the list of numbers a Vec<u8> takes', async () => {
-    await terminalWrite(7, new Uint8Array([3, 13, 255]));
-    expect(h.invoke).toHaveBeenCalledWith('terminal_write', { id: 7, data: [3, 13, 255] });
+  it('sends typed bytes as the raw body, the session id in a header', async () => {
+    const data = new Uint8Array([3, 13, 255]);
+    await terminalWrite(7, data);
+    expect(h.invoke).toHaveBeenCalledWith('terminal_write', data, {
+      headers: { 'terminal-id': '7' },
+    });
   });
 
   it('broadcasts the bytes without a session id and passes the count on', async () => {

@@ -6,7 +6,8 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::http::HeaderMap;
+use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -1201,10 +1202,28 @@ fn window_error(error: tauri::Error) -> AppError {
     AppError::Io(std::io::Error::other(error.to_string()))
 }
 
-/// Typed input for session `id`, bytes as they are. On a blocking thread: the write waits
+/// The session id and the typed bytes of a `terminal_write` call: the id in the header
+/// `terminal-id`, the bytes as the raw body. The `postMessage` fallback of the IPC carries the
+/// same call as JSON, the bytes as an array of numbers.
+fn typed_input(headers: &HeaderMap, body: &InvokeBody) -> Result<(u64, Vec<u8>), AppError> {
+    let id = headers
+        .get("terminal-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse().ok())
+        .ok_or_else(|| AppError::Validation("no terminal session id".into()))?;
+    let data = match body {
+        InvokeBody::Raw(bytes) => bytes.clone(),
+        InvokeBody::Json(value) => serde_json::from_value(value.clone())
+            .map_err(|_| AppError::Validation("terminal input is not bytes".into()))?,
+    };
+    Ok((id, data))
+}
+
+/// Typed input for a session, bytes as they are. On a blocking thread: the write waits
 /// while the program does not read.
 #[tauri::command]
-pub async fn terminal_write(window: tauri::Window, id: u64, data: Vec<u8>) -> Result<(), AppError> {
+pub async fn terminal_write(window: tauri::Window, request: Request<'_>) -> Result<(), AppError> {
+    let (id, data) = typed_input(request.headers(), request.body())?;
     may_reach(window.label(), id)?;
     let app = window.app_handle().clone();
     blocking(move || app.state::<PtyRegistry>().write(id, &data)).await
