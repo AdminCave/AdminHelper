@@ -1,5 +1,5 @@
 # klein-nachlese-52 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-52 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-52 · Review: pro Task
 Spec: docs/features/klein-nachlese-52.md (Roadmap R-2669, R-2677)
 Heavy: none — Tests, Kommentare und Doku, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -32,8 +32,10 @@ Review: approve (.ah-out/review/klein-nachlese-52/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- types.parity
 Doku: keine (Test)
 
-### T4 — R-2677: Doku zur Portkarte (DE+EN)  [ ]
+### T4 — R-2677: Doku zur Portkarte (DE+EN)  [x]
 Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @fc595d903 2026-12-31T15:45:29+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Abhilfe bei unlesbarer Portkarte auch für einen Server-Workspace ohne Tunnel; Dateiliste um
 `port-registry.json.unreadable`; laufende Visitors können beim Neuaufbau der Karte neue lokale Ports bekommen (am
 Code belegen).
