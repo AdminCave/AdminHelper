@@ -1,5 +1,5 @@
 # klein-tests-desktop-10 — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-desktop-10 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-desktop-10 · Review: pro Task
 Spec: docs/features/klein-tests-desktop-10.md (Roadmap R-2346, R-2349, R-2350, R-2412, R-2413, R-2414, R-2436)
 Heavy: none — Testcode, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -60,5 +60,11 @@ Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tofu.rs, apps/desk
 Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @518ee6e88 2026-12-31T13:58:41+01:00
 Review: approve (.ah-out/review/klein-tests-desktop-10/T7.verdict.json)
 Änderung: Positive Test-Wartegrenzen auf 30 s (Fristen, die der Test selbst prüft, bleiben); Negativnachweise warten erst, bis der blockierende Thread „gestartet“ gemeldet hat. Mehr als acht Dateien: dieselbe mechanische Änderung.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (nur Tests)
+
+### T8 — R-2412: übrige Testverzeichnisse mit Drop-Aufräumer  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/test_dir.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/frpc/tests.rs, apps/desktop/src-tauri/src/pty.rs, apps/desktop/src-tauri/src/sftp.rs, apps/desktop/src-tauri/src/terminal.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, apps/desktop/src-tauri/src/connection/rdp/args_tests.rs, apps/desktop/src-tauri/src/connection/rdp/rdp_file_tests.rs
+Änderung: Die Testverzeichnisse, die T6 nicht erfasst hat (nach PID oder Zufallsname, nur im Erfolgsfall gelöscht), hängen an einem gemeinsamen Drop-Aufräumer (test_dir.rs, SPDX). Mehr als acht Dateien: dieselbe mechanische Änderung.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
