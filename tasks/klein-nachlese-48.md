@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/klein-nachlese-48/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: changelog.d/klein-nachlese-48.md
 
-### T2 — R-0760: Desktop maskiert Provisioning-Tokens statt `ah_`  [ ]
+### T2 — R-0760: Desktop maskiert Provisioning-Tokens statt `ah_`  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- diagnostics) @79a2440c5 2026-12-31T16:39:52+01:00
+Review: approve (.ah-out/review/klein-nachlese-48/T2.verdict.json)
 Änderung: Wie T1 für `redact`; Kommentare nennen das neue Format.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: keine (im Fragment aus T1)

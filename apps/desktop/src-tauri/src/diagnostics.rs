@@ -307,7 +307,7 @@ pub fn redact_body(s: &str) -> String {
     redact(&truncated)
 }
 
-/// Mask generic secret token shapes (JWT, Bearer, ah_ API keys) plus opaque
+/// Mask generic secret token shapes (JWT, Bearer, provisioning tokens) plus opaque
 /// token/secret/refresh key-values. The last one catches the frp auth token and
 /// refresh tokens that match none of the three fixed shapes but appear in the frpc
 /// stdout/stderr tail appended to a diagnostics report (3.57).
@@ -319,7 +319,8 @@ static JWT_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static BEARER_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)bearer [A-Za-z0-9._-]{8,}").unwrap());
-static APIKEY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"ah_[A-Za-z0-9_-]{8,}").unwrap());
+static PROV_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"adminhelper_prov_[A-Za-z0-9_-]{8,}").unwrap());
 // key = <high-entropy value>: token/secret/refresh (any quote/=/:/space separator) followed by a
 // >=12-char opaque value.
 static TOKENKV_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -329,7 +330,7 @@ static TOKENKV_RE: LazyLock<Regex> = LazyLock::new(|| {
 fn redact(s: &str) -> String {
     let s = JWT_RE.replace_all(s, "<redacted-jwt>");
     let s = BEARER_RE.replace_all(&s, "Bearer <redacted>");
-    let s = APIKEY_RE.replace_all(&s, "ah_<redacted>");
+    let s = PROV_RE.replace_all(&s, "adminhelper_prov_<redacted>");
     let s = TOKENKV_RE.replace_all(&s, "$1=<redacted>");
     s.into_owned()
 }
@@ -432,13 +433,16 @@ mod tests {
     #[test]
     fn redacts_tokens_but_keeps_plain_text() {
         let input =
-            "hi Authorization: Bearer abcdef123456 key ah_aBcDeFgH1234 jwt eyJhbGciOiJI.eyJzdWIiOiJ.sig";
+            "hi Authorization: Bearer abcdef123456 key adminhelper_prov_aBcD-eFgH_1234 jwt eyJhbGciOiJI.eyJzdWIiOiJ.sig";
         let out = redact(input);
         assert!(!out.contains("abcdef123456"), "bearer token leaked: {out}");
-        assert!(!out.contains("ah_aBcDeFgH1234"), "api key leaked: {out}");
+        assert!(
+            !out.contains("aBcD-eFgH_1234"),
+            "provisioning token leaked: {out}"
+        );
         assert!(out.contains("hi"));
         assert!(out.contains("Bearer <redacted>"));
-        assert!(out.contains("ah_<redacted>"));
+        assert!(out.contains("adminhelper_prov_<redacted>"));
         assert!(out.contains("<redacted-jwt>"));
     }
 
