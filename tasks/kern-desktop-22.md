@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-22 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-22 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-22 · Review: pro Task
 Spec: docs/features/kern-desktop-22.md (Roadmap R-0711, R-0712, R-0713, R-0727, R-0729)
 Heavy: linux-full — Desktop-Journeys (Schlüsselbund, Tunnel, RDP, Workspaces)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -16,6 +16,8 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 - 2026-12-30: `connection/rdp.rs` und `port_registry.rs` ändert auch feature/klein-nachlese-44.
 - 2026-12-30: `Verify:` ist `desktop-rs`, weil der Zug nur Rust ändert; die UI-Suite fährt die PR-CI.
 - 2026-12-30: T7 wartet nicht auf feature/klein-nachlese-44: deren dritte Prüfrunde ist ohne Termin, die Klein-Session passt sich an den Schnitt an.
+- Kevin 2026-12-31: ja zu T5; `enrollment/*`, `frpc/*`, `credman.rs`, `password.rs` und `password/*` kommen in `scripts/dev/review-risk.txt`.
+- Kevin 2026-12-31: ja zu T9; der Tunnelabgleich legt eine kaputte Portkarte beiseite und schreibt eine neue, bis dahin lehnt die App nur Verbindungen zu Adressen dieses Rechners mit Meldung ab.
 
 ## Tasks
 
@@ -53,10 +55,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Refactoring)
 Abhängt von: T1
 
-### T5 — R-0712, R-0729: Neue Verzeichnisse in die Liste der Risikopfade  [?] (Dürfen enrollment/*, frpc/* und credman.rs in scripts/dev/review-risk.txt? Empfehlung: ja)
+### T5 — R-0712, R-0729: Neue Verzeichnisse in die Liste der Risikopfade  [ ]
 Komponente: scripts · Dateien: scripts/dev/review-risk.txt
-Änderung: Drei Zeilen, damit die aus `enrollment.rs` und `frpc.rs` geschnittenen Dateien und `credman.rs` (aus dem Umfeld von `keyring_store.rs`) `security` auslösen.
-Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts
+Änderung: Fünf Zeilen, damit die aus `enrollment.rs` und `frpc.rs` geschnittenen Dateien, `credman.rs` (aus dem Umfeld von `keyring_store.rs`), `password.rs` und `password/*` `security` auslösen.
+Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts_test
 Doku: keine (interne Prüfliste)
 Abhängt von: T1, T3
 
@@ -95,9 +97,9 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/types.p
 Doku: keine (Test)
 Abhängt von: T3, T6
 
-### T9 — R-0713: Umgang mit einer unlesbaren Portkarte  [?] (Beiseitelegen und neu aufbauen, bis dahin nur Verbindungen zu Adressen dieses Rechners ablehnen? Empfehlung: ja)
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/tunnel.rs, changelog.d/kern-desktop-22.md
+### T9 — R-0713: Umgang mit einer unlesbaren Portkarte  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/port_registry.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/commands/tests.rs, apps/desktop/src-tauri/src/tunnel.rs, apps/desktop/src-tauri/src/frpc/tests.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/features/kern-desktop-22.md, changelog.d/kern-desktop-22.md
 Änderung: Eine Karte, die sich nicht lesen lässt, gilt beim Prüfen einer Verbindung nicht mehr als leer; der Tunnelabgleich legt sie beiseite und schreibt eine neue. Erst der rote Test.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
-Doku: changelog.d/kern-desktop-22.md
+Doku: docs/developer/desktop.html, docs/admin/frp-tunnel.html (DE+EN), changelog.d/kern-desktop-22.md
 Abhängt von: T2

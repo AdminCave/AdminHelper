@@ -54,9 +54,9 @@ gelaufen sein. Sichtbarkeiten wachsen höchstens auf `pub(super)` oder `pub(crat
 
 **Doku-Impact:** keine Seite (internes Refactoring); `docs/developer/` nennt einzelne Dateien und wird in T8 geprüft.
 
-**Offene Fragen:**
-1. Die Liste der Risikopfade (`scripts/dev/review-risk.txt`) nennt `enrollment.rs` und `frpc.rs` als Dateien. Dürfen
-   `enrollment/*`, `frpc/*` und `credman.rs` dazu (T5)? Empfehlung: ja, sonst fielen die neuen Dateien aus der Sicherheitsprüfung.
-2. Was gilt, wenn die Portkarte nicht lesbar ist (T9)? Heute gilt sie als leer. Empfehlung: Der nächste Tunnelabgleich
-   legt die kaputte Datei beiseite und baut die Karte neu auf; bis dahin lehnt die App Verbindungen zu Adressen dieses
-   Rechners mit einer Meldung ab, alle anderen Verbindungen gehen weiter.
+**Entschieden (Kevin 2026-12-31):**
+1. `enrollment/*`, `frpc/*`, `credman.rs`, `password.rs` und `password/*` kommen in die Liste der Risikopfade
+   (`scripts/dev/review-risk.txt`, T5), sonst fielen die neuen Dateien aus der Sicherheitsprüfung.
+2. Ist die Portkarte nicht lesbar (T9; bisher galt sie als leer), legt der nächste Tunnelabgleich die kaputte Datei
+   beiseite und baut die Karte neu auf; bis dahin lehnt die App Verbindungen zu Adressen dieses Rechners mit einer
+   Meldung ab, alle anderen Verbindungen gehen weiter.
