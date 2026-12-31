@@ -402,7 +402,7 @@ fn a_question_to_the_client_never_outlasts_the_start() {
 fn check_rdp_auth_gives_up_at_its_deadline_and_reaps_the_child() {
     let stub = stub_rdp_binary(
         "hangs",
-        "echo $$ > \"$(dirname \"$0\")/pid\"; exec sleep 30",
+        "echo $$ > \"$(dirname \"$0\")/pid\"; exec sleep 60",
     );
     let start = std::time::Instant::now();
     let result = check_rdp_auth(
@@ -413,10 +413,12 @@ fn check_rdp_auth_gives_up_at_its_deadline_and_reaps_the_child() {
         "",
         false,
         "pw",
-        std::time::Duration::from_millis(300),
+        // The stub has to run before the deadline, to write its pid: 300 ms were too
+        // short on a loaded machine (R-2436).
+        std::time::Duration::from_secs(3),
     );
     assert!(result.is_err(), "{result:?}");
-    assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    assert!(start.elapsed() < std::time::Duration::from_secs(30));
     let dir = stub.parent().unwrap();
     let pid = std::fs::read_to_string(dir.join("pid")).unwrap();
     let alive = std::process::Command::new("kill")

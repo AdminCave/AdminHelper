@@ -5,8 +5,10 @@ Heavy: none — Testcode, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2436: pid-Datei des Stubs unter Last  [ ]
+### T1 — R-2436: pid-Datei des Stubs unter Last  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp/tests.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @86ead4a9f 2026-12-31T13:23:32+01:00
+Review: approve (.ah-out/review/klein-tests-desktop-10/T1.verdict.json)
 Änderung: Frist von check_rdp_auth im Test so lang, dass der Stub sicher gestartet ist (3 s), der Stub schläft 60 s, die Obergrenze 30 s. Dauerlauf 50x.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (nur Tests)
