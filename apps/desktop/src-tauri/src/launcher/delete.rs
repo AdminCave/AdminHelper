@@ -35,11 +35,8 @@ const PURGE_TIMEOUT: Duration = Duration::from_secs(120);
 /// None of them is a code of a start that fails (`workspace::EXIT_*`), 0 (an app that ended as
 /// apps do) or 101 (a panic): no other end of the purge reads as a delete.
 const EXIT_REVOKED: i32 = 10;
-
 pub(super) const EXIT_LOCAL_ONLY: i32 = 11;
-
 const EXIT_NOT_ENROLLED: i32 = 12;
-
 const EXIT_UNREADABLE: i32 = 13;
 
 /// Whether a purge runs, held for every [`delete`] through a [`Deleting`], so the purges of one
@@ -384,7 +381,7 @@ fn connections_in(dir: &Path, meta: Option<&Meta>) -> Result<Vec<Connection>, Ap
 
 /// `e` from loading `file`, as a log line may say it: the file and where it breaks, never a
 /// value from it (serde quotes the values it rejects).
-pub(super) fn unreadable(file: &str, e: AppError) -> AppError {
+fn unreadable(file: &str, e: AppError) -> AppError {
     match e {
         AppError::Json(_) => {
             AppError::Validation(format!("{file} does not load ({})", failure(&e)))

@@ -194,6 +194,11 @@ mod tests {
         // The one seam per thread left stands in for a call of the Windows API, not for the
         // context (`credman::fail_cred_read`, tests only).
         assert_eq!(naming(concat!("thread_", "local!")), ["credman.rs"]);
+        let seams: usize = sources()
+            .iter()
+            .map(|(_, code)| code.matches(concat!("thread_", "local!")).count())
+            .sum();
+        assert_eq!(seams, 1, "a second state per thread");
     }
 
     #[test]
